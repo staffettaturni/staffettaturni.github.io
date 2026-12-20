@@ -68,6 +68,7 @@ function Private({ children }: { children: ReactNode }) {
 
 function SignIn() {
   const { gate } = useSession();
+  if (gate === "loading") return <Loading />;
   return gate === "out" ? <LoginPage /> : <Navigate to="/" replace />;
 }
 

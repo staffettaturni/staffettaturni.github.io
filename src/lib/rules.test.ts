@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Person, PlanRequest, ShiftType } from "@/types";
-import { HOTEL_RULES, check, isSplitDay, partOf, propose, spans } from "./rules";
+import { HOTEL_RULES, check, findSingles, isSplitDay, partOf, propose, spans } from "./rules";
 import { eachDay } from "./dates";
 
 const R = HOTEL_RULES;
@@ -111,5 +111,22 @@ describe("proposta per le hostess", { timeout: 90_000 }, () => {
     expect(b.assignments).toEqual(a.assignments);
     expect(a.splits).toBe(0);
     expect(check(ctx, a.assignments)).toEqual([]);
+  });
+
+  it("segnala le full time con un turno solo e propone solo servizi compatibili", () => {
+    const ps = people(10);
+    const ctx = { days: WEEK, people: ps, slots: SLOTS, requests: [], rules: R };
+    const res = propose(ctx, []);
+    const singles = findSingles(ctx, res.assignments);
+    expect(singles.length).toBeGreaterThan(0);
+    for (const s of singles) {
+      expect(s.has.length).toBe(1);
+      expect(ps.find((p) => p.id === s.person_id)!.contract).not.toBe("part");
+      for (const o of s.options) {
+        const added = [...res.assignments, { ...res.assignments[0], person_id: s.person_id, day: s.day, shift_type_id: o.slot.id }];
+        const more = { ...ctx, requests: [{ kind: "extra" as const, person_id: null, shift_type_id: o.slot.id, day: s.day, day_to: null, extra: 1, note: null }] };
+        expect(check(more, added).filter((i) => i.level === "errore" || (i.person_id === s.person_id && i.day === s.day))).toEqual([]);
+      }
+    }
   });
 });

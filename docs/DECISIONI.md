@@ -51,3 +51,7 @@
 
 ## D-20 Indirizzo pubblico (20/12/2026)
 - Il sito è https://staffettaturni.github.io/ (repository nell'organizzazione GitHub `staffettaturni`). Un dominio proprio (staffetta.eu) si collegherà allo stesso sito.
+
+## D-21 Turni singoli e rinforzi (20/12/2026, Martina)
+- Nessun rinforzo di default. Le full time con un turno solo, quando un secondo è possibile, sono segnate in rosso nella griglia.
+- Dopo la proposta si apre «Chi ha un turno solo»: si sceglie il servizio per ciascuna, oppure si lascia. Ogni scelta aggiunge il turno e un'esigenza «persone in più» per quel giorno.

@@ -207,6 +207,50 @@ export function check(c: Ctx, assignments: Assignment[]): Issue[] {
 
 const short = (d: string) => `${parseDay(d).getUTCDate()}/${parseDay(d).getUTCMonth() + 1}`;
 
+// ---------- turni singoli ----------
+
+export interface Single {
+  day: string; person_id: string; has: ShiftType[];
+  /** servizi che potrebbe aggiungere quel giorno; vuoto = una regola lo impedisce */
+  options: { slot: ShiftType; split: boolean; uncovered: boolean }[];
+}
+
+/** Full time che in un giorno di lavoro hanno meno turni di quanti potrebbero farne. */
+export function findSingles(c: Ctx, assignments: Assignment[]): Single[] {
+  const r = c.rules;
+  if (r.servizi_full < 2) return [];
+  const ix = buildIndex(c);
+  const types = new Map(c.slots.map((s) => [s.id, s]));
+  const byPD = new Map<string, ShiftType[]>();
+  const count = new Map<string, number>();
+  for (const a of assignments) {
+    const st = types.get(a.shift_type_id);
+    if (!st?.counts_as_work) continue;
+    const k = `${a.person_id}|${a.day}`;
+    byPD.set(k, [...(byPD.get(k) ?? []), st]);
+    count.set(`${a.day}|${st.id}`, (count.get(`${a.day}|${st.id}`) ?? 0) + 1);
+  }
+  const resting = (pid: string, d: string) => c.days.includes(d) && !byPD.has(`${pid}|${d}`) && !ix.personDay.get(`${pid}|${d}`)?.ferie;
+  const out: Single[] = [];
+  for (const d of c.days) for (const p of c.people) {
+    const has = byPD.get(`${p.id}|${d}`);
+    if (p.contract === "part" || !has || has.length >= r.servizi_full) continue;
+    const part = ix.personDay.get(`${p.id}|${d}`)!.part;
+    const options: Single["options"] = [];
+    for (const s of ix.workSlots) {
+      if (!ix.open(d, s) || has.some((h) => h.id === s.id) || p.excluded_shift_types?.includes(s.id)) continue;
+      if (!fitsPart(s, part, r) || has.some((h) => overlap(spans(h), spans(s)))) continue;
+      if (r.mezza_giornata && resting(p.id, addDays(d, 1)) && partOf(s, r) !== "mattina") continue;
+      if (r.mezza_giornata && resting(p.id, addDays(d, -1)) && partOf(s, r) !== "pomeriggio") continue;
+      options.push({ slot: s, split: isSplitDay([...has, s], r), uncovered: (count.get(`${d}|${s.id}`) ?? 0) < ix.need(d, s) });
+    }
+    // prima ciò che è scoperto, poi senza spezzato
+    options.sort((a, b) => Number(b.uncovered) - Number(a.uncovered) || Number(a.split) - Number(b.split));
+    out.push({ day: d, person_id: p.id, has, options });
+  }
+  return out;
+}
+
 // ---------- proposta automatica ----------
 
 export interface ProposeResult { assignments: Assignment[]; uncovered: { day: string; shift_type_id: string; missing: number }[]; splits: number }

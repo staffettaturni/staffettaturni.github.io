@@ -23,9 +23,10 @@ interface GridProps {
   /** caselle con un problema (persona|giorno) e servizi scoperti (giorno|servizio → persone richieste) */
   flagged?: Set<string>;
   need?: Map<string, number>;
+  solo?: Set<string>;
 }
 
-export function PlanGrid({ days, people, shiftTypes, services, assignments, onCellClick, onPersonClick, selected, changed, highlightPerson, showCoverage = true, flagged, need }: GridProps) {
+export function PlanGrid({ days, people, shiftTypes, services, assignments, onCellClick, onPersonClick, selected, changed, highlightPerson, showCoverage = true, flagged, need, solo }: GridProps) {
   const types = useMemo(() => new Map(shiftTypes.map((t) => [t.id, t])), [shiftTypes]);
   const svc = useMemo(() => new Map(services.map((s) => [s.id, s])), [services]);
   const cells = useMemo(() => {
@@ -84,6 +85,7 @@ export function PlanGrid({ days, people, shiftTypes, services, assignments, onCe
                   <td key={d} className={clsx("h-12 border-b border-l border-line p-0 text-center",
                     isWeekend(d) && "bg-ink/[0.035]",
                     flagged?.has(k) && "cell-flag",
+                    solo?.has(k) && "cell-solo",
                     selected?.has(k) && "cell-sel",
                     changed?.has(k) && "cell-changed")}>
                     {onCellClick ? (

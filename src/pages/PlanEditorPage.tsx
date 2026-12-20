@@ -8,7 +8,8 @@ import {
   archivePlan, createShareLink, getPlan, listAssignments, listPeople, listPlans, listRequests, listServices, listShareLinks, listShiftTypes,
   listTeams, listVersions, publishPlan, revokeShareLink, setCells, updatePlan, type CellWrite,
 } from "@/data/api";
-import { buildIndex, check as checkRules, fitsPart, rulesFor, type Ctx } from "@/lib/rules";
+import { buildIndex, check as checkRules, findSingles, fitsPart, rulesFor, type Ctx } from "@/lib/rules";
+import { SinglesSheet } from "./plan/SinglesSheet";
 import { CellPicker, ControlSheet, ProposeSheet, RequestsSheet } from "./plan/PlanTools";
 import { addDays, daysBetween, dayLong, dayShort, eachDay, todayRome } from "@/lib/dates";
 import { cellKey, diffCells } from "@/lib/diff";
@@ -20,7 +21,7 @@ import { Legend } from "@/components/PublishedView";
 import { appUrl, copyText, shareOrCopy } from "@/components/download";
 import { Confirm, Empty, ErrorText, Field, Loading, Sheet, ShiftChip, Tabs } from "@/components/ui";
 
-type Panel = null | "cella" | "ciclo" | "copia" | "pubblica" | "link" | "totali" | "altro" | "esigenze" | "proponi" | "controllo";
+type Panel = null | "cella" | "ciclo" | "copia" | "pubblica" | "link" | "totali" | "altro" | "esigenze" | "proponi" | "controllo" | "singoli";
 
 export default function PlanEditorPage() {
   const { teamId = "", planId = "" } = useParams();
@@ -71,6 +72,9 @@ export default function PlanEditorPage() {
     ? { days: eachDay(plan.data.start_date, plan.data.end_date), people: people.data, slots: types.data, requests: requests.data ?? [], rules }
     : null), [plan.data, people.data, types.data, requests.data, rules]);
   const issues = useMemo(() => (ctx && assignments.data ? checkRules(ctx, assignments.data) : []), [ctx, assignments.data]);
+  const singles = useMemo(() => (ctx && assignments.data ? findSingles(ctx, assignments.data) : []), [ctx, assignments.data]);
+  const fillable = useMemo(() => singles.filter((s) => s.options.length > 0), [singles]);
+  const solo = useMemo(() => new Set(fillable.map((s) => cellKey(s.person_id, s.day))), [fillable]);
   const index = useMemo(() => (ctx ? buildIndex(ctx) : null), [ctx]);
   const flagged = useMemo(() => new Set(issues.filter((i) => i.person_id && i.day).map((i) => cellKey(i.person_id!, i.day!))), [issues]);
   const need = useMemo(() => {
@@ -150,6 +154,7 @@ export default function PlanEditorPage() {
           <button className={clsx("btn", errorsN > 0 && "border-signal text-signal")} onClick={() => setPanel("controllo")}>
             {errorsN > 0 ? `${errorsN} da sistemare` : issues.length > 0 ? `${issues.length} ${issues.length === 1 ? "avviso" : "avvisi"}` : "Regole ok"}
           </button>
+          {fillable.length > 0 && <button className="btn border-signal text-signal" onClick={() => setPanel("singoli")}>Turni singoli <span className="mono text-xs">{fillable.length}</span></button>}
           <button className="btn btn-signal" onClick={() => setPanel("pubblica")}>Pubblica</button>
           <button className="btn btn-ghost w-9 p-0" onClick={() => setPanel("altro")} aria-label="Altro"><MoreHorizontal size={18} /></button>
         </div>
@@ -173,7 +178,7 @@ export default function PlanEditorPage() {
           <Tabs value={view} onChange={setView} items={[{ value: "griglia", label: "Griglia" }, { value: "giorno", label: "Giorno" }]} />
           {view === "griglia" ? (
             <PlanGrid days={days} people={visiblePeople} shiftTypes={st} services={sv} assignments={list}
-              onCellClick={onCell} selected={selected} changed={p.current_version ? changed : undefined} flagged={flagged} need={need} />
+              onCellClick={onCell} selected={selected} changed={p.current_version ? changed : undefined} flagged={flagged} need={need} solo={solo} />
           ) : (
             <DayPanel days={days} day={day ?? (days.includes(todayRome()) ? todayRome() : days[0])} setDay={setDay}>
               {(d) => <DayView day={d} people={visiblePeople} shiftTypes={st} services={sv} assignments={list}
@@ -181,6 +186,7 @@ export default function PlanEditorPage() {
             </DayPanel>
           )}
           <Legend snap={{ shift_types: st }} />
+          {solo.size > 0 && <p className="mt-2 text-xs text-signal">Riquadro rosso tratteggiato: full time con un turno solo.</p>}
           {write.isPending && <p className="mt-2 text-xs muted">Salvataggio…</p>}
         </>
       )}
@@ -218,7 +224,14 @@ export default function PlanEditorPage() {
       </Sheet>
 
       <RequestsSheet open={panel === "esigenze"} onClose={() => setPanel(null)} plan={p} people={people.data ?? []} slots={st} venues={sv} requests={requests.data ?? []} hotel={hotel} />
-      {ctx && <ProposeSheet open={panel === "proponi"} onClose={() => setPanel(null)} ctx={ctx} current={list} onApply={(cells) => { write.mutate(cells); setPanel(null); }} />}
+      {ctx && <ProposeSheet open={panel === "proponi"} onClose={() => setPanel(null)} ctx={ctx} current={list} onApply={async (cells) => {
+        setPanel(null);
+        await write.mutateAsync(cells);
+        const fresh = await assignments.refetch();
+        if (findSingles(ctx, fresh.data ?? []).some((s) => s.options.length > 0)) setPanel("singoli");
+      }} />}
+      <SinglesSheet open={panel === "singoli"} onClose={() => setPanel(null)} plan={p} singles={singles} people={people.data ?? []} assignments={list}
+        onSaved={() => Promise.all([assignments.refetch(), requests.refetch()])} />
       <ControlSheet open={panel === "controllo"} onClose={() => setPanel(null)} issues={issues} />
 
       <CycleSheet open={panel === "ciclo"} onClose={() => setPanel(null)} plan={p} people={people.data ?? []} types={st} services={sv}
