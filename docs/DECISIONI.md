@@ -27,3 +27,13 @@
 - Si entra con mail e password, solo su invito dell'amministratore (o di un planner, per i membri del suo team). Supabase non manda mail: gli account nascono già confermati e le credenziali provvisorie si consegnano a mano.
 - Authenticator obbligatorio per amministratori, per chi può creare team e per i planner; i membri entrano con la sola password.
 - Il pannello Utenti dell'amministratore gestisce ogni account: nome, mail, tipo (membro, può creare team, amministratore), team e ruolo in ciascun team (anche quelli di cui non fa parte), collegamento alla persona dei piani, password, Authenticator, sospensione. Non si cancella nessuno: si sospende.
+
+## D-17 Categorie, regole di base, esigenze e proposta automatica (20/12/2026, Martina)
+- Ogni team ha una categoria. La prima è «Hotel e ristoranti»; le altre si aggiungeranno con le loro regole. Le regole sono un catalogo unico con parametri, non codice su misura per cliente.
+- Regole di base (scheda Regole, una volta sola): tutti i servizi coperti; un giorno off a settimana (6 su 7); mezza giornata prima e dopo l'off (prima solo mattina, dopo solo pomeriggio, cambio alle 15); spezzati solo se servono e divisi in modo uguale nella settimana tra i full time.
+- Servizio = turno di un ristorante (es. Pranzo Sicania) con orario, persone minime e periodo di apertura. I ristoranti stanno nella vecchia tabella dei servizi.
+- Scheda persona: contratto (full time 2 servizi al giorno, part time 1), servizi che non può fare, disponibilità fissa per giorno della settimana (es. lunedì solo mattina), con data di fine facoltativa.
+- Esigenze del piano: del team (off chiesto, ferie, solo mattina, solo pomeriggio, non disponibile) e dell'hotel (persone in più su un servizio, servizio chiuso, evento con orari suoi). Le vede solo chi pianifica.
+- Una persona può avere più servizi nello stesso giorno (una casella = più servizi).
+- Controllo continuo: errori (scoperto, chiuso, non disponibile, servizio escluso, sovrapposizione, niente off) e avvisi (mezza giornata, spezzati non uguali, troppi servizi).
+- «Proponi»: riempie la bozza rispettando sempre i vincoli fissi e cercando le preferenze; prova molte combinazioni giorno per giorno e tiene la migliore; mette OFF e Ferie nei giorni liberi. Supera la v1 «solo conteggi».

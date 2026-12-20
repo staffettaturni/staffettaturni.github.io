@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Person, Team } from "@/types";
-import { linkMeToPerson, listPeople, removePerson, savePerson } from "@/data/api";
+import clsx from "clsx";
+import type { Availability, Person, Team } from "@/types";
+import { linkMeToPerson, listPeople, listServices, listShiftTypes, removePerson, savePerson } from "@/data/api";
+import { timeLabel } from "@/lib/shifts";
+
+const WEEKDAYS = ["", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
+const PARTS: { v: Availability["part"]; label: string }[] = [
+  { v: "mattina", label: "solo mattina" }, { v: "pomeriggio", label: "solo pomeriggio" }, { v: "nessuna", label: "non lavora" },
+];
 import { useSession } from "@/session";
 import { personName } from "@/lib/people";
 import { Confirm, Empty, ErrorText, Field, Loading, Sheet } from "@/components/ui";
@@ -10,6 +17,10 @@ export default function PeopleTab({ team }: { team: Team }) {
   const qc = useQueryClient();
   const { session } = useSession();
   const people = useQuery({ queryKey: ["people", team.id], queryFn: () => listPeople(team.id) });
+  const slots = useQuery({ queryKey: ["shiftTypes", team.id], queryFn: () => listShiftTypes(team.id) });
+  const venues = useQuery({ queryKey: ["services", team.id], queryFn: () => listServices(team.id) });
+  const hotel = team.category === "hotel_ristoranti";
+  const [newAv, setNewAv] = useState<Availability>({ weekday: 1, part: "mattina", until: null, note: "" });
   const [edit, setEdit] = useState<Partial<Person> | null>(null);
   const [del, setDel] = useState<Person | null>(null);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["people", team.id] }); qc.invalidateQueries({ queryKey: ["teams"] }); };
@@ -23,7 +34,7 @@ export default function PeopleTab({ team }: { team: Team }) {
     <div>
       <div className="mb-3 flex items-center justify-between">
         <p className="text-sm muted">{list.length} persone</p>
-        <button className="btn btn-primary" onClick={() => setEdit({ first_name: "", sort_order: list.length })}>Aggiungi</button>
+        <button className="btn btn-primary" onClick={() => setEdit({ first_name: "", sort_order: list.length, contract: hotel ? "full" : null, excluded_shift_types: [], availability: [] })}>Aggiungi</button>
       </div>
       <ErrorText error={people.error ?? me.error} />
       {list.length === 0 ? <Empty>Aggiungi le persone del team. Basta il nome: account e contatti sono facoltativi.</Empty> : (
@@ -33,7 +44,10 @@ export default function PeopleTab({ team }: { team: Team }) {
               <button className="min-w-0 flex-1 text-left" onClick={() => setEdit(p)}>
                 <span className="block truncate font-medium">{personName(p)}</span>
                 <span className="block truncate text-xs muted">
-                  {p.user_id === session?.user.id ? "Sei tu" : p.user_id ? "Ha l'app" : "Senza account"}{p.contact ? ` · ${p.contact}` : ""}
+                  {p.contract === "full" ? "Full time · " : p.contract === "part" ? "Part time · " : ""}
+                  {(p.excluded_shift_types?.length ?? 0) > 0 && `non fa ${p.excluded_shift_types!.length} ${p.excluded_shift_types!.length === 1 ? "servizio" : "servizi"} · `}
+                  {(p.availability?.length ?? 0) > 0 && `${p.availability!.map((a) => `${WEEKDAYS[a.weekday].slice(0, 3).toLowerCase()} ${a.part === "nessuna" ? "no" : a.part}`).join(", ")} · `}
+                  {p.user_id === session?.user.id ? "Sei tu" : p.user_id ? "Ha l'app" : "Senza account"}
                 </span>
               </button>
               {!p.user_id && !list.some((x) => x.user_id === session?.user.id) && (
@@ -52,6 +66,58 @@ export default function PeopleTab({ team }: { team: Team }) {
         {edit && <>
           <Field label="Nome"><input className="input" value={edit.first_name ?? ""} onChange={(e) => setEdit({ ...edit, first_name: e.target.value })} autoFocus /></Field>
           <Field label="Cognome (facoltativo)"><input className="input" value={edit.last_name ?? ""} onChange={(e) => setEdit({ ...edit, last_name: e.target.value })} /></Field>
+          <span className="label">Contratto</span>
+          <div className="mb-3 flex gap-1.5">
+            {([["full", "Full time"], ["part", "Part time"], [null, "Non indicato"]] as const).map(([v, l]) => (
+              <button key={l} type="button" onClick={() => setEdit({ ...edit, contract: v })} className={clsx("pick", (edit.contract ?? null) === v && "pick-on")}>{l}</button>
+            ))}
+          </div>
+
+          {(slots.data ?? []).filter((t) => t.counts_as_work && t.start_time).length > 0 && (<>
+            <span className="label">{hotel ? "Servizi che può fare" : "Turni che può fare"}</span>
+            <div className="mb-3 grid grid-cols-1 gap-1 rounded-md border border-line p-2 sm:grid-cols-2">
+              {(slots.data ?? []).filter((t) => t.counts_as_work && t.start_time).map((t) => {
+                const off = (edit.excluded_shift_types ?? []).includes(t.id);
+                const v = (venues.data ?? []).find((x) => x.id === t.service_id)?.name;
+                return (
+                  <label key={t.id} className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={!off} onChange={(e) => {
+                      const cur = edit.excluded_shift_types ?? [];
+                      setEdit({ ...edit, excluded_shift_types: e.target.checked ? cur.filter((x) => x !== t.id) : [...cur, t.id] });
+                    }} />
+                    <span className={clsx(off && "line-through muted")}>{t.name}{v && !t.name.includes(v) ? ` · ${v}` : ""} <span className="text-xs muted tnum">{timeLabel(t)}</span></span>
+                  </label>
+                );
+              })}
+            </div>
+          </>)}
+
+          <span className="label">Disponibilità fissa</span>
+          <p className="mb-2 text-xs muted">Impegni che si ripetono ogni settimana (es. il lunedì solo di mattina). Valgono in tutti i piani: la proposta li rispetta e il controllo li segnala.</p>
+          {(edit.availability ?? []).length > 0 && (
+            <ul className="list mb-2">
+              {(edit.availability ?? []).map((a, i) => (
+                <li key={i} className="flex items-center gap-2 px-3 py-2 text-sm">
+                  <span className="flex-1">{WEEKDAYS[a.weekday]}: {PARTS.find((x) => x.v === a.part)?.label}{a.until && <span className="muted"> · fino al {a.until.split("-").reverse().join("/")}</span>}{a.note && <span className="muted"> · {a.note}</span>}</span>
+                  <button type="button" className="btn btn-ghost h-8 text-xs" onClick={() => setEdit({ ...edit, availability: (edit.availability ?? []).filter((_, k) => k !== i) })}>Togli</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mb-3 grid grid-cols-2 gap-2 rounded-md border border-dashed border-line p-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+            <select className="input" value={newAv.weekday} onChange={(e) => setNewAv({ ...newAv, weekday: Number(e.target.value) })}>
+              {WEEKDAYS.slice(1).map((w, i) => <option key={w} value={i + 1}>{w}</option>)}
+            </select>
+            <select className="input" value={newAv.part} onChange={(e) => setNewAv({ ...newAv, part: e.target.value as Availability["part"] })}>
+              {PARTS.map((x) => <option key={x.v} value={x.v}>{x.label}</option>)}
+            </select>
+            <input className="input" placeholder="Motivo (facoltativo)" value={newAv.note ?? ""} onChange={(e) => setNewAv({ ...newAv, note: e.target.value })} />
+            <button type="button" className="btn" onClick={() => setEdit({ ...edit, availability: [...(edit.availability ?? []), { ...newAv, note: newAv.note || null }] })}>Aggiungi</button>
+            <label className="col-span-2 flex items-center gap-2 text-xs muted sm:col-span-4">
+              Fino al (facoltativo) <input type="date" className="input h-8 w-auto" value={newAv.until ?? ""} onChange={(e) => setNewAv({ ...newAv, until: e.target.value || null })} />
+            </label>
+          </div>
+
           <Field label="Contatto (facoltativo)" hint="Mail o telefono, solo per te: non compare nei link."><input className="input" value={edit.contact ?? ""} onChange={(e) => setEdit({ ...edit, contact: e.target.value })} /></Field>
           <Field label="Posizione nell'elenco"><input type="number" className="input" value={edit.sort_order ?? 0} onChange={(e) => setEdit({ ...edit, sort_order: Number(e.target.value) })} /></Field>
           <ErrorText error={save.error} />

@@ -10,8 +10,9 @@ import ShiftTypesTab from "./team/ShiftTypesTab";
 import ServicesTab from "./team/ServicesTab";
 import MembersTab from "./team/MembersTab";
 import PublishedTab from "./team/PublishedTab";
+import RulesTab from "./team/RulesTab";
 
-type Tab = "piani" | "pubblicati" | "persone" | "turni" | "servizi" | "accessi";
+type Tab = "piani" | "pubblicati" | "persone" | "turni" | "servizi" | "regole" | "accessi";
 
 export default function TeamPage() {
   const { teamId = "" } = useParams();
@@ -21,6 +22,7 @@ export default function TeamPage() {
   const [tab, setTab] = useState<Tab | null>(null);
   const current: Tab = tab ?? (planner ? "piani" : "pubblicati");
 
+  const hotel = team?.category === "hotel_ristoranti";
   if (teams.isLoading) return <Loading />;
   if (!team) return <p className="text-sm muted">Team non trovato. <Link className="underline" to="/">Torna all'inizio</Link></p>;
 
@@ -31,8 +33,9 @@ export default function TeamPage() {
       <Tabs<Tab> value={current} onChange={setTab} items={planner ? [
         { value: "piani", label: "Piani" },
         { value: "persone", label: "Persone" },
-        { value: "turni", label: "Turni" },
-        { value: "servizi", label: "Servizi" },
+        { value: "turni", label: hotel ? "Servizi" : "Turni" },
+        { value: "servizi", label: hotel ? "Ristoranti" : "Reparti" },
+        { value: "regole", label: "Regole" },
         { value: "accessi", label: "Account" },
         { value: "pubblicati", label: "Pubblicati" },
       ] : [{ value: "pubblicati", label: "Piani pubblicati" }]} />
@@ -40,6 +43,7 @@ export default function TeamPage() {
       {current === "persone" && <PeopleTab team={team} />}
       {current === "turni" && <ShiftTypesTab team={team} />}
       {current === "servizi" && <ServicesTab team={team} />}
+      {current === "regole" && <RulesTab team={team} />}
       {current === "accessi" && <MembersTab team={team} />}
       {current === "pubblicati" && <PublishedTab team={team} />}
     </div>

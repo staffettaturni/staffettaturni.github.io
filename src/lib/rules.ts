@@ -1,0 +1,443 @@
+import type { Assignment, DayPart, Person, PlanRequest, ShiftType, TeamRules } from "@/types";
+import { addDays, eachDay, parseDay } from "./dates";
+import { hhmm } from "./time";
+
+export const HOTEL_RULES: TeamRules = {
+  copertura: true, off_settimanale: true, mezza_giornata: true, spezzati: true,
+  pausa_spezzato: 2, cambio_mattina: "15:00", servizi_full: 2, servizi_part: 1,
+};
+export const GENERIC_RULES: TeamRules = {
+  copertura: true, off_settimanale: false, mezza_giornata: false, spezzati: false,
+  pausa_spezzato: 2, cambio_mattina: "14:00", servizi_full: 1, servizi_part: 1,
+};
+export function rulesFor(category: string | undefined, saved?: Partial<TeamRules>): TeamRules {
+  return { ...(category === "hotel_ristoranti" ? HOTEL_RULES : GENERIC_RULES), ...(saved ?? {}) };
+}
+
+// ---------- orari ----------
+
+const min = (t: string) => { const [h, m] = hhmm(t).split(":").map(Number); return h * 60 + m; };
+
+/** Intervalli in minuti dall'inizio del giorno (oltre mezzanotte: > 1440). */
+const spanCache = new WeakMap<ShiftType, [number, number][]>();
+export function spans(st: ShiftType): [number, number][] {
+  const hit = spanCache.get(st);
+  if (hit) return hit;
+  const out: [number, number][] = [];
+  const pairs: [string | null, string | null][] = [[st.start_time, st.end_time], [st.start_time2, st.end_time2]];
+  let prev = -1;
+  for (const [a, b] of pairs) {
+    if (!a || !b) continue;
+    let s = min(a), e = min(b);
+    if (e <= s) e += 1440; // passa la mezzanotte (o 24 ore)
+    if (s < prev) { s += 1440; e += 1440; }
+    out.push([s, e]); prev = e;
+  }
+  spanCache.set(st, out);
+  return out;
+}
+
+/** Mattina se inizia prima del cambio; pomeriggio altrimenti; uno spezzato in un solo turno vale per entrambe. */
+export function partOf(st: ShiftType, r: TeamRules): "mattina" | "pomeriggio" | "entrambe" | null {
+  const sp = spans(st);
+  if (sp.length === 0) return null;
+  const cut = min(r.cambio_mattina);
+  const parts = new Set(sp.map(([s]) => (s < cut ? "mattina" : "pomeriggio")));
+  if (sp.some(([s, e]) => s < cut && e > cut + 30)) parts.add("pomeriggio");
+  return parts.size > 1 ? "entrambe" : ([...parts][0] as "mattina" | "pomeriggio");
+}
+
+export function fitsPart(st: ShiftType, allowed: DayPart, r: TeamRules): boolean {
+  if (allowed === "tutto") return true;
+  if (allowed === "nessuna") return false;
+  const p = partOf(st, r);
+  return p === allowed || p === null;
+}
+
+function overlap(a: [number, number][], b: [number, number][]) {
+  return a.some(([s1, e1]) => b.some(([s2, e2]) => s1 < e2 && s2 < e1));
+}
+
+/** Spezzato: nello stesso giorno c'è una pausa lunga tra due parti di lavoro. */
+export function isSplitDay(sts: ShiftType[], r: TeamRules): boolean {
+  const all = sts.filter((s) => s.counts_as_work).flatMap(spans).sort((x, y) => x[0] - y[0]);
+  for (let i = 1; i < all.length; i++) if (all[i][0] - all[i - 1][1] >= r.pausa_spezzato * 60) return true;
+  return false;
+}
+
+export function isActive(st: ShiftType, day: string): boolean {
+  return (!st.active_from || day >= st.active_from) && (!st.active_to || day <= st.active_to);
+}
+
+/** Giorno della settimana ISO: 1 = lunedì … 7 = domenica. */
+export const isoWeekday = (day: string) => ((parseDay(day).getUTCDay() + 6) % 7) + 1;
+
+/** Settimane da lunedì a domenica, tagliate sul periodo. */
+export function weeksOf(days: string[]): string[][] {
+  const out: string[][] = [];
+  for (const d of days) {
+    if (out.length === 0 || isoWeekday(d) === 1) out.push([]);
+    out[out.length - 1].push(d);
+  }
+  return out;
+}
+
+// ---------- vincoli per persona e giorno ----------
+
+export interface Ctx {
+  days: string[];
+  people: Person[];
+  slots: ShiftType[];          // tutti i tipi di turno del team
+  requests: PlanRequest[];
+  rules: TeamRules;
+}
+
+const expand = (r: PlanRequest) => (r.day_to && r.day_to > r.day ? eachDay(r.day, r.day_to) : [r.day]);
+
+export function buildIndex(c: Ctx) {
+  const personDay = new Map<string, { part: DayPart; why: string; off: boolean; ferie: boolean }>();
+  const extra = new Map<string, number>(); // day|slot
+  const closed = new Set<string>();         // day|slot
+  for (const p of c.people) for (const d of c.days) {
+    let part: DayPart = "tutto", why = "";
+    const wd = isoWeekday(d);
+    for (const a of p.availability ?? []) {
+      if (a.weekday === wd && (!a.until || d <= a.until)) { part = a.part; why = a.note || "disponibilità fissa"; }
+    }
+    personDay.set(`${p.id}|${d}`, { part, why, off: false, ferie: false });
+  }
+  for (const r of c.requests) for (const d of expand(r)) {
+    if (r.person_id) {
+      const k = `${r.person_id}|${d}`;
+      const cur = personDay.get(k);
+      if (!cur) continue;
+      if (r.kind === "off") personDay.set(k, { ...cur, part: "nessuna", why: "giorno off chiesto", off: true });
+      else if (r.kind === "ferie") personDay.set(k, { ...cur, part: "nessuna", why: "ferie", ferie: true });
+      else if (r.kind === "non_disponibile") personDay.set(k, { ...cur, part: "nessuna", why: r.note || "non disponibile" });
+      else if (r.kind === "solo_mattina") personDay.set(k, { ...cur, part: cur.part === "nessuna" ? "nessuna" : "mattina", why: r.note || "solo mattina" });
+      else if (r.kind === "solo_pomeriggio") personDay.set(k, { ...cur, part: cur.part === "nessuna" ? "nessuna" : "pomeriggio", why: r.note || "solo pomeriggio" });
+    } else if (r.shift_type_id) {
+      const k = `${d}|${r.shift_type_id}`;
+      if (r.kind === "extra") extra.set(k, (extra.get(k) ?? 0) + (r.extra ?? 0));
+      if (r.kind === "chiuso") closed.add(k);
+    }
+  }
+  const workSlots = c.slots.filter((s) => s.counts_as_work && !s.deleted_at && spans(s).length > 0);
+  const open = (d: string, s: ShiftType) => isActive(s, d) && !closed.has(`${d}|${s.id}`);
+  const need = (d: string, s: ShiftType) => (open(d, s) ? (s.min_staff ?? 0) + (extra.get(`${d}|${s.id}`) ?? 0) : 0);
+  return { personDay, extra, closed, workSlots, open, need };
+}
+
+// ---------- controllo ----------
+
+export interface Issue { level: "errore" | "avviso"; day?: string; person_id?: string; shift_type_id?: string; text: string }
+
+export function check(c: Ctx, assignments: Assignment[]): Issue[] {
+  const r = c.rules;
+  const ix = buildIndex(c);
+  const types = new Map(c.slots.map((s) => [s.id, s]));
+  const names = new Map(c.people.map((p) => [p.id, [p.first_name, p.last_name].filter(Boolean).join(" ")]));
+  const out: Issue[] = [];
+  const byPD = new Map<string, ShiftType[]>();
+  const count = new Map<string, number>();
+  for (const a of assignments) {
+    const st = types.get(a.shift_type_id);
+    if (!st) continue;
+    const k = `${a.person_id}|${a.day}`;
+    byPD.set(k, [...(byPD.get(k) ?? []), st]);
+    count.set(`${a.day}|${st.id}`, (count.get(`${a.day}|${st.id}`) ?? 0) + 1);
+  }
+
+  // servizi: aperti, coperti
+  for (const d of c.days) for (const s of ix.workSlots) {
+    const n = count.get(`${d}|${s.id}`) ?? 0;
+    if (!ix.open(d, s) && n > 0) out.push({ level: "errore", day: d, shift_type_id: s.id, text: `${s.name} è chiuso in questo giorno ma ha ${n} ${n === 1 ? "persona" : "persone"}` });
+    const need = ix.need(d, s);
+    if (r.copertura && need > n) out.push({ level: "errore", day: d, shift_type_id: s.id, text: `${s.name} scoperto: ${n} su ${need}` });
+  }
+
+  for (const p of c.people) {
+    const name = names.get(p.id)!;
+    const cap = p.contract === "part" ? r.servizi_part : r.servizi_full;
+    for (const d of c.days) {
+      const sts = byPD.get(`${p.id}|${d}`) ?? [];
+      const work = sts.filter((s) => s.counts_as_work);
+      if (work.length === 0) continue;
+      const pd = ix.personDay.get(`${p.id}|${d}`)!;
+      for (const s of work) {
+        if (p.excluded_shift_types?.includes(s.id)) out.push({ level: "errore", day: d, person_id: p.id, shift_type_id: s.id, text: `${name} non fa ${s.name}` });
+        if (!fitsPart(s, pd.part, r)) out.push({ level: "errore", day: d, person_id: p.id, shift_type_id: s.id, text: `${name}: ${pd.why}${pd.part === "nessuna" ? "" : ` (${pd.part})`}, ma ha ${s.name}` });
+      }
+      for (let i = 0; i < work.length; i++) for (let j = i + 1; j < work.length; j++) {
+        if (overlap(spans(work[i]), spans(work[j]))) out.push({ level: "errore", day: d, person_id: p.id, text: `${name}: ${work[i].name} e ${work[j].name} si sovrappongono` });
+      }
+      if (work.length > cap) out.push({ level: "avviso", day: d, person_id: p.id, text: `${name} (${p.contract === "part" ? "part time" : "full time"}) ha ${work.length} servizi` });
+    }
+
+    for (const w of weeksOf(c.days)) {
+      const worked = w.filter((d) => (byPD.get(`${p.id}|${d}`) ?? []).some((s) => s.counts_as_work));
+      const ferie = w.filter((d) => ix.personDay.get(`${p.id}|${d}`)?.ferie).length;
+      if (r.off_settimanale && w.length === 7) {
+        if (worked.length === 7) out.push({ level: "errore", day: w[0], person_id: p.id, text: `${name} non ha il giorno off nella settimana del ${short(w[0])}` });
+        else if (7 - worked.length - ferie > 1) out.push({ level: "avviso", day: w[0], person_id: p.id, text: `${name} ha ${7 - worked.length - ferie} giorni liberi nella settimana del ${short(w[0])}` });
+      }
+      if (r.mezza_giornata) for (const d of w) {
+        const pd = ix.personDay.get(`${p.id}|${d}`);
+        const free = !(byPD.get(`${p.id}|${d}`) ?? []).some((s) => s.counts_as_work);
+        if (!free || pd?.ferie) continue;
+        const before = (byPD.get(`${p.id}|${addDays(d, -1)}`) ?? []).filter((s) => s.counts_as_work);
+        const after = (byPD.get(`${p.id}|${addDays(d, 1)}`) ?? []).filter((s) => s.counts_as_work);
+        if (before.some((s) => partOf(s, r) !== "mattina")) out.push({ level: "avviso", day: addDays(d, -1), person_id: p.id, text: `${name}: il giorno prima dell'off dovrebbe finire entro le ${r.cambio_mattina}` });
+        if (after.some((s) => partOf(s, r) !== "pomeriggio")) out.push({ level: "avviso", day: addDays(d, 1), person_id: p.id, text: `${name}: il giorno dopo l'off dovrebbe iniziare dalle ${r.cambio_mattina}` });
+      }
+    }
+  }
+
+  if (r.spezzati) for (const w of weeksOf(c.days)) {
+    const per = c.people.map((p) => ({ p, n: w.filter((d) => isSplitDay(byPD.get(`${p.id}|${d}`) ?? [], r)).length }))
+      .filter((x) => x.p.contract !== "part");
+    if (per.length > 1) {
+      const max = Math.max(...per.map((x) => x.n)), lo = Math.min(...per.map((x) => x.n));
+      if (max - lo > 1) out.push({ level: "avviso", day: w[0], text: `Spezzati non distribuiti in modo uguale nella settimana del ${short(w[0])}: ${per.filter((x) => x.n > 0).map((x) => `${names.get(x.p.id)} ${x.n}`).join(", ")}` });
+    }
+  }
+  return out;
+}
+
+const short = (d: string) => `${parseDay(d).getUTCDate()}/${parseDay(d).getUTCMonth() + 1}`;
+
+// ---------- proposta automatica ----------
+
+export interface ProposeResult { assignments: Assignment[]; uncovered: { day: string; shift_type_id: string; missing: number }[]; splits: number }
+
+function rng(seed: number) {
+  return () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+}
+
+/**
+ * Propone i turni del periodo. `fixed` sono i turni già messi a mano che restano.
+ * Prova molte volte con scelte un po' diverse e tiene la proposta migliore:
+ * prima la copertura, poi il riposo a mezza giornata intorno all'off, poi meno spezzati e divisi in modo uguale.
+ */
+export function propose(c: Ctx, fixed: Assignment[], tries = 8, seed = 7): ProposeResult {
+  let best: { res: ProposeResult & { half: number; imbalance: number; under: number }; score: number } | null = null;
+  const rand = rng(seed);
+  for (let t = 0; t < tries; t++) {
+    const res = once(c, fixed, rand, t === 0 ? 0 : 1);
+    const score = scoreOf(res);
+    if (!best || score < best.score) best = { res, score };
+  }
+  const { assignments, uncovered, splits } = best!.res;
+  return { assignments, uncovered, splits };
+}
+
+function scoreOf(res: ProposeResult & { half: number; imbalance: number; under: number }): number {
+  const miss = res.uncovered.reduce((n, u) => n + u.missing, 0);
+  return miss * 1000 + res.half * 60 + res.imbalance * 80 + res.splits * 25 + res.under * 3;
+}
+
+function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): ProposeResult & { half: number; imbalance: number; under: number } {
+  const r = c.rules;
+  const ix = buildIndex(c);
+  const slots = ix.workSlots;
+  const cap = (p: Person) => (p.contract === "part" ? r.servizi_part : r.servizi_full);
+  const day: Map<string, ShiftType[]> = new Map(); // person|day
+  const types = new Map(c.slots.map((s) => [s.id, s]));
+  const out: Assignment[] = [];
+  const cnt = new Map<string, number>(); // day|slot
+  const fixedSet = new Set(fixed.map((a) => `${a.person_id}|${a.day}`));
+  const add = (pid: string, d: string, s: ShiftType) => {
+    const k = `${pid}|${d}`;
+    day.set(k, [...(day.get(k) ?? []), s]);
+    cnt.set(`${d}|${s.id}`, (cnt.get(`${d}|${s.id}`) ?? 0) + 1);
+  };
+  for (const a of fixed) {
+    const s = types.get(a.shift_type_id);
+    if (s) add(a.person_id, a.day, s);
+  }
+  const has = (pid: string, d: string) => (day.get(`${pid}|${d}`) ?? []).some((s) => s.counts_as_work);
+  // una casella con OFF o Ferie messa a mano è un giorno libero deciso
+  const fixedOff = new Set(fixed.filter((a) => types.get(a.shift_type_id) && !types.get(a.shift_type_id)!.counts_as_work).map((a) => `${a.person_id}|${a.day}`));
+  const fixedPeople = new Set(fixed.map((a) => `${a.person_id}|${a.day}`));
+
+  // 1. giorni off: uno per settimana (se la settimana è intera), dove pesa meno sulla copertura
+  const offDays = new Set<string>();
+  if (r.off_settimanale) {
+    for (const w of weeksOf(c.days)) {
+      if (w.length < 7) continue;
+      const offCount = new Map<string, number>(w.map((d) => [d, 0]));
+      const demand = new Map(w.map((d) => [d, slots.reduce((n, s) => n + ix.need(d, s), 0)]));
+      const order = [...c.people].sort(() => (noise ? rand() - 0.5 : 0));
+      for (const p of order) {
+        const asked = w.find((d) => ix.personDay.get(`${p.id}|${d}`)?.off || (fixedOff.has(`${p.id}|${d}`) && !has(p.id, d)));
+        if (asked) { offDays.add(`${p.id}|${asked}`); offCount.set(asked, offCount.get(asked)! + 1); continue; }
+        const cands = w.filter((d) => !has(p.id, d) && !fixedPeople.has(`${p.id}|${d}`) && !ix.personDay.get(`${p.id}|${d}`)?.ferie);
+        if (cands.length === 0) continue;
+        const cost = (d: string) => {
+          const pd = ix.personDay.get(`${p.id}|${d}`)!;
+          let v = offCount.get(d)! * 10 + demand.get(d)! * 0.5;
+          if (pd.part === "nessuna") v -= 30; // non disponibile: meglio che sia l'off
+          // la mezza giornata prima e dopo deve essere possibile
+          const prev = ix.personDay.get(`${p.id}|${addDays(d, -1)}`)?.part;
+          const next = ix.personDay.get(`${p.id}|${addDays(d, 1)}`)?.part;
+          if (prev === "pomeriggio") v += 8;
+          if (next === "mattina") v += 8;
+          return v + rand() * 6 * noise;
+        };
+        const d = cands.sort((a, b) => cost(a) - cost(b))[0];
+        offDays.add(`${p.id}|${d}`);
+        offCount.set(d, offCount.get(d)! + 1);
+      }
+    }
+  }
+  const allowed = (p: Person, d: string): DayPart => (offDays.has(`${p.id}|${d}`) || fixedOff.has(`${p.id}|${d}`) ? "nessuna" : ix.personDay.get(`${p.id}|${d}`)!.part);
+  const halfRule = (p: Person, d: string, s: ShiftType) => {
+    if (!r.mezza_giornata) return 0;
+    let v = 0;
+    const part = partOf(s, r);
+    if (offDays.has(`${p.id}|${addDays(d, 1)}`) && part !== "mattina") v += 1;
+    if (offDays.has(`${p.id}|${addDays(d, -1)}`) && part !== "pomeriggio") v += 1;
+    return v;
+  };
+  const weekOf = new Map<string, string[]>();
+  for (const w of weeksOf(c.days)) for (const d of w) weekOf.set(d, w);
+  const splitsIn = (pid: string, d: string) => weekOf.get(d)!.filter((x) => isSplitDay(day.get(`${pid}|${x}`) ?? [], r)).length;
+  const load = (pid: string, d: string) => weekOf.get(d)!.reduce((n, x) => n + (day.get(`${pid}|${x}`) ?? []).length, 0);
+
+  const can = (p: Person, d: string, s: ShiftType, extraCap = 0) => {
+    if (p.excluded_shift_types?.includes(s.id)) return false;
+    if (!fitsPart(s, allowed(p, d), r)) return false;
+    const cur = day.get(`${p.id}|${d}`) ?? [];
+    if (cur.some((x) => x.id === s.id)) return false;
+    if (cur.filter((x) => x.counts_as_work).length >= cap(p) + extraCap) return false;
+    if (cur.some((x) => overlap(spans(x), spans(s)))) return false;
+    return true;
+  };
+  const cost = (p: Person, d: string, s: ShiftType) => {
+    const cur = day.get(`${p.id}|${d}`) ?? [];
+    let v = 0;
+    v += halfRule(p, d, s) * 60;
+    if (r.spezzati && isSplitDay([...cur, s], r) && !isSplitDay(cur, r)) {
+      const others = c.people.filter((x) => x.id !== p.id && x.contract !== "part").map((x) => splitsIn(x.id, d));
+      const lo = others.length ? Math.min(...others) : 0;
+      v += 45 + 35 * Math.max(0, splitsIn(p.id, d) - lo);
+    }
+    if (cur.some((x) => x.service_id && x.service_id === s.service_id)) v -= 3;
+    // un full time che ha già un servizio compatibile (es. colazione e poi pranzo) completa la sua giornata:
+    // così restano libere più persone per gli altri servizi e servono meno spezzati
+    if (cur.length > 0 && !isSplitDay([...cur, s], r)) v -= 14;
+    v += load(p.id, d) * 1.5;
+    return v + rand() * 8 * noise;
+  };
+
+  // 2-3. giorno per giorno: molte prove, si tiene la migliore per quel giorno
+  const uncovered: ProposeResult["uncovered"] = [];
+  const count = (d: string, s: ShiftType) => cnt.get(`${d}|${s.id}`) ?? 0;
+  const surplus = (d: string, s: ShiftType) => count(d, s) - ix.need(d, s);
+  const dayGreedy = (d: string, rnd: number) => {
+    const miss: ProposeResult["uncovered"] = [];
+    // copertura: prima i servizi con meno persone possibili
+    const units = slots.map((s) => ({ s, need: ix.need(d, s) - count(d, s) })).filter((u) => u.need > 0);
+    const elig = new Map(units.map((u) => [u.s.id, c.people.filter((p) => can(p, d, u.s)).length + rand() * rnd * 1.5]));
+    units.sort((a, b) => elig.get(a.s.id)! - elig.get(b.s.id)!);
+    for (const u of units) {
+      for (let k = 0; k < u.need; k++) {
+        const cands = c.people.filter((p) => can(p, d, u.s));
+        if (cands.length === 0) { miss.push({ day: d, shift_type_id: u.s.id, missing: u.need - k }); break; }
+        let bestP = cands[0], bestV = Infinity;
+        for (const p of cands) { const v = cost(p, d, u.s) + rand() * 10 * rnd; if (v < bestV) { bestV = v; bestP = p; } }
+        add(bestP.id, d, u.s);
+      }
+    }
+    // chi deve lavorare e non ha servizi ne riceve uno; i full time arrivano al loro numero senza spezzati
+    for (const p of [...c.people].sort(() => (rnd ? rand() - 0.5 : 0))) {
+      if (allowed(p, d) === "nessuna") continue;
+      for (let round = 0; round < cap(p); round++) {
+        const cur = day.get(`${p.id}|${d}`) ?? [];
+        if (cur.filter((x) => x.counts_as_work).length >= cap(p)) break;
+        const opts = slots.filter((s) => ix.open(d, s) && can(p, d, s) && halfRule(p, d, s) === 0 && !(cur.length > 0 && isSplitDay([...cur, s], r)));
+        if (opts.length === 0) break;
+        opts.sort((a, b) => surplus(d, a) - surplus(d, b) || (cur.some((x) => x.service_id === b.service_id) ? 1 : 0) - (cur.some((x) => x.service_id === a.service_id) ? 1 : 0) || rand() * rnd - 0.5 * rnd);
+        add(p.id, d, opts[0]);
+      }
+    }
+    return miss;
+  };
+  const dayScore = (d: string, miss: ProposeResult["uncovered"]) => {
+    let v = miss.reduce((n, u) => n + u.missing, 0) * 1000;
+    for (const p of c.people) {
+      const sts = day.get(`${p.id}|${d}`) ?? [];
+      v += sts.reduce((n, x) => n + halfRule(p, d, x), 0) * 60;
+      if (isSplitDay(sts, r)) v += 25 + 20 * (splitsIn(p.id, d) - 1);
+      if (allowed(p, d) !== "nessuna" && sts.length < cap(p)) v += 2;
+    }
+    return v;
+  };
+  for (const d of c.days) {
+    const saved = c.people.map((p) => [p.id, day.get(`${p.id}|${d}`)] as const);
+    const savedCnt = slots.map((s) => [s.id, cnt.get(`${d}|${s.id}`)] as const);
+    const restore = () => {
+      for (const [pid, v] of saved) { if (v) day.set(`${pid}|${d}`, v); else day.delete(`${pid}|${d}`); }
+      for (const [sid, v] of savedCnt) { if (v) cnt.set(`${d}|${sid}`, v); else cnt.delete(`${d}|${sid}`); }
+    };
+    let best: { score: number; miss: ProposeResult["uncovered"]; state: [string, ShiftType[] | undefined][]; cnt: [string, number | undefined][] } | null = null;
+    const attempts = noise ? 14 : 1;
+    for (let a = 0; a < attempts; a++) {
+      restore();
+      const miss = dayGreedy(d, a === 0 ? 0 : 1);
+      const score = dayScore(d, miss);
+      if (!best || score < best.score) {
+        best = { score, miss, state: c.people.map((p) => [p.id, day.get(`${p.id}|${d}`)]), cnt: slots.map((s) => [s.id, cnt.get(`${d}|${s.id}`)]) };
+      }
+    }
+    restore();
+    for (const [pid, v] of best!.state) { if (v) day.set(`${pid}|${d}`, v); else day.delete(`${pid}|${d}`); }
+    for (const [sid, v] of best!.cnt) { if (v) cnt.set(`${d}|${sid}`, v); else cnt.delete(`${d}|${sid}`); }
+    uncovered.push(...best!.miss);
+  }
+
+  // 4. spezzati divisi in modo uguale: si scambiano giornate intere tra chi ne ha di più e chi meno
+  const fits = (p: Person, d: string, sts: ShiftType[]) =>
+    allowed(p, d) !== "nessuna" && sts.every((x) => !p.excluded_shift_types?.includes(x.id) && fitsPart(x, allowed(p, d), r)) &&
+    sts.filter((x) => x.counts_as_work).length <= cap(p) && sts.every((x) => halfRule(p, d, x) === 0);
+  const full = c.people.filter((p) => p.contract !== "part");
+  let imbalance = 0;
+  if (r.spezzati) for (const w of weeksOf(c.days)) {
+    for (let guard = 0; guard < 30; guard++) {
+      const per = full.map((p) => ({ p, n: w.filter((d) => isSplitDay(day.get(`${p.id}|${d}`) ?? [], r)).length }));
+      per.sort((a, b) => b.n - a.n);
+      if (per.length < 2 || per[0].n - per[per.length - 1].n <= 1) break;
+      let done = false;
+      for (const hi of per.filter((x) => x.n === per[0].n)) {
+        for (const lo of [...per].reverse().filter((x) => x.n <= per[0].n - 2)) {
+          for (const d of w) {
+            const A = day.get(`${hi.p.id}|${d}`) ?? [], B = day.get(`${lo.p.id}|${d}`) ?? [];
+            if (!isSplitDay(A, r) || isSplitDay(B, r) || B.length === 0) continue;
+            if (fixedSet.has(`${hi.p.id}|${d}`) || fixedSet.has(`${lo.p.id}|${d}`)) continue;
+            if (!fits(lo.p, d, A) || !fits(hi.p, d, B)) continue;
+            day.set(`${hi.p.id}|${d}`, B); day.set(`${lo.p.id}|${d}`, A);
+            done = true; break;
+          }
+          if (done) break;
+        }
+        if (done) break;
+      }
+      if (!done) break;
+    }
+    const per = full.map((p) => w.filter((d) => isSplitDay(day.get(`${p.id}|${d}`) ?? [], r)).length);
+    if (per.length > 1) imbalance += Math.max(0, Math.max(...per) - Math.min(...per) - 1);
+  }
+
+  for (const [k, sts] of day) {
+    const [pid, d] = k.split("|");
+    for (const st of sts) out.push({ person_id: pid, day: d, shift_type_id: st.id, service_id: fixed.find((a) => a.person_id === pid && a.day === d && a.shift_type_id === st.id)?.service_id ?? null });
+  }
+  let splits = 0, half = 0, under = 0;
+  for (const p of c.people) for (const d of c.days) {
+    const sts = day.get(`${p.id}|${d}`) ?? [];
+    if (isSplitDay(sts, r)) splits++;
+    half += sts.reduce((n, x) => n + halfRule(p, d, x), 0);
+    if (allowed(p, d) !== "nessuna" && sts.length < cap(p)) under++;
+  }
+  return { assignments: out, uncovered, splits, half, imbalance, under };
+}

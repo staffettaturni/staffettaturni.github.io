@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import type { Person, PlanRequest, ShiftType } from "@/types";
+import { HOTEL_RULES, check, isSplitDay, partOf, propose, spans } from "./rules";
+import { eachDay } from "./dates";
+
+const R = HOTEL_RULES;
+let n = 0;
+const slot = (name: string, venue: string, a: string, b: string, min: number, extra: Partial<ShiftType> = {}): ShiftType => ({
+  id: `s${++n}`, name, code: name.slice(0, 2), color: "#000000", start_time: a, end_time: b, start_time2: null, end_time2: null,
+  counts_as_work: true, service_id: venue, min_staff: min, ...extra,
+});
+// Sicania colazione pranzo cena, Portofino pranzo cena, Chantai colazione cena, El Dorado cena
+const SC = slot("Colazione Sicania", "sic", "07:00", "11:00", 2), SP = slot("Pranzo Sicania", "sic", "12:00", "15:00", 2), SD = slot("Cena Sicania", "sic", "19:00", "23:00", 2);
+const PP = slot("Pranzo Portofino", "por", "12:00", "15:00", 1), PD = slot("Cena Portofino", "por", "19:00", "23:00", 1);
+const CC = slot("Colazione Chantai", "cha", "07:00", "11:00", 1), CD = slot("Cena Chantai", "cha", "19:00", "23:00", 1);
+const ED = slot("Cena El Dorado", "eld", "19:30", "23:30", 1);
+const SLOTS = [SC, SP, SD, PP, PD, CC, CD, ED];
+const WEEK = eachDay("2027-01-04", "2027-01-10"); // lunedì-domenica
+const people = (k: number, extra: (i: number) => Partial<Person> = () => ({})): Person[] =>
+  Array.from({ length: k }, (_, i) => ({ id: `p${i}`, team_id: "t", first_name: `P${i}`, last_name: null, contract: "full", excluded_shift_types: [], availability: [], ...extra(i) }));
+
+describe("orari", () => {
+  it("mattina e pomeriggio rispetto alle 15", () => {
+    expect(partOf(SP, R)).toBe("mattina");
+    expect(partOf(SD, R)).toBe("pomeriggio");
+  });
+  it("pranzo e cena fanno uno spezzato, colazione e pranzo no", () => {
+    expect(isSplitDay([SP, SD], R)).toBe(true);
+    expect(isSplitDay([SC, SP], R)).toBe(false);
+  });
+  it("turno oltre mezzanotte", () => {
+    expect(spans(slot("Notte", "x", "22:00", "06:00", 1))).toEqual([[1320, 1800]]);
+  });
+});
+
+describe("proposta per le hostess", () => {
+  it("con 9 persone copre tutto, un off a settimana per tutti, nessun errore", () => {
+    const ps = people(9);
+    const ctx = { days: WEEK, people: ps, slots: SLOTS, requests: [], rules: R };
+    const res = propose(ctx, []);
+    expect(res.uncovered).toEqual([]);
+    const issues = check(ctx, res.assignments);
+    expect(issues.filter((i) => i.level === "errore")).toEqual([]);
+    for (const p of ps) {
+      const worked = new Set(res.assignments.filter((a) => a.person_id === p.id).map((a) => a.day));
+      expect(worked.size).toBe(6);
+    }
+  });
+
+  it("rispetta disponibilità fissa, richieste, servizi esclusi e part time", () => {
+    const ps = people(9, (i) => (i === 0 ? { availability: [{ weekday: 1, part: "mattina" }, { weekday: 5, part: "mattina" }] }
+      : i === 1 ? { excluded_shift_types: [ED.id, CC.id] } : i === 2 ? { contract: "part" } : {}));
+    const requests: PlanRequest[] = [
+      { kind: "ferie", person_id: "p3", shift_type_id: null, day: "2027-01-06", day_to: "2027-01-07", extra: null, note: null },
+      { kind: "off", person_id: "p4", shift_type_id: null, day: "2027-01-09", day_to: null, extra: null, note: null },
+    ];
+    const ctx = { days: WEEK, people: ps, slots: SLOTS, requests, rules: R };
+    const res = propose(ctx, []);
+    const of = (pid: string, d: string) => res.assignments.filter((a) => a.person_id === pid && a.day === d).map((a) => SLOTS.find((s) => s.id === a.shift_type_id)!);
+    for (const d of ["2027-01-04", "2027-01-08"]) expect(of("p0", d).every((s) => partOf(s, R) === "mattina")).toBe(true);
+    expect(res.assignments.some((a) => a.person_id === "p1" && (a.shift_type_id === ED.id || a.shift_type_id === CC.id))).toBe(false);
+    for (const d of WEEK) expect(of("p2", d).length).toBeLessThanOrEqual(1);
+    expect(of("p3", "2027-01-06").length + of("p3", "2027-01-07").length).toBe(0);
+    expect(of("p4", "2027-01-09").length).toBe(0);
+    expect(check(ctx, res.assignments).filter((i) => i.level === "errore" && i.person_id)).toEqual([]);
+  });
+
+  it("servizio aperto solo in un periodo ed evento extra", () => {
+    const stagionale = slot("Cena Terrazza", "ter", "19:00", "23:00", 1, { active_from: "2027-01-08" });
+    const ctx = {
+      days: WEEK, people: people(10), slots: [...SLOTS, stagionale], rules: R,
+      requests: [{ kind: "extra", person_id: null, shift_type_id: SD.id, day: "2027-01-05", day_to: null, extra: 2, note: "Evento" }] as PlanRequest[],
+    };
+    const res = propose(ctx, []);
+    expect(res.assignments.filter((a) => a.shift_type_id === stagionale.id && a.day < "2027-01-08")).toEqual([]);
+    expect(res.assignments.filter((a) => a.shift_type_id === SD.id && a.day === "2027-01-05").length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("con poche persone dice cosa resta scoperto", () => {
+    const ctx = { days: WEEK, people: people(5), slots: SLOTS, requests: [], rules: R };
+    const res = propose(ctx, []);
+    expect(res.uncovered.length).toBeGreaterThan(0);
+    expect(check(ctx, res.assignments).some((i) => i.text.includes("scoperto"))).toBe(true);
+  });
+
+  it("gli spezzati, se servono, sono divisi in modo uguale", () => {
+    const ctx = { days: WEEK, people: people(8), slots: SLOTS, requests: [], rules: R };
+    const res = propose(ctx, []);
+    const per = new Map<string, number>();
+    for (const d of WEEK) for (const p of ctx.people) {
+      const sts = res.assignments.filter((a) => a.person_id === p.id && a.day === d).map((a) => SLOTS.find((s) => s.id === a.shift_type_id)!);
+      if (isSplitDay(sts, R)) per.set(p.id, (per.get(p.id) ?? 0) + 1);
+    }
+    const counts = ctx.people.map((p) => per.get(p.id) ?? 0);
+    expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
+  });
+});

@@ -9,6 +9,7 @@ import { timeLabel } from "@/lib/shifts";
 import { Empty, ErrorText, Field, Loading, Sheet, ShiftChip } from "@/components/ui";
 
 const PRESETS = [
+  { value: "hotel_ristoranti", label: "Hotel e ristoranti", hint: "Ristoranti con colazione, pranzo e cena; regole off, mezza giornata e spezzati già impostate" },
   { value: "7x24", label: "7 giorni su 7, 24 ore", hint: "Mattina 06-14, Pomeriggio 14-22, Notte 22-06, Reperibilità, Riposo, Ferie" },
   { value: "pranzo_cena", label: "Pranzo e cena", hint: "Pranzo, Cena, Spezzato; servizi Sala e Cucina" },
   { value: "negozio", label: "Negozio", hint: "Apertura, Chiusura, Giornata" },

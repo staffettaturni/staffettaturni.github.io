@@ -20,12 +20,20 @@ interface GridProps {
   changed?: Set<string>;
   highlightPerson?: string | null;
   showCoverage?: boolean;
+  /** caselle con un problema (persona|giorno) e servizi scoperti (giorno|servizio → persone richieste) */
+  flagged?: Set<string>;
+  need?: Map<string, number>;
 }
 
-export function PlanGrid({ days, people, shiftTypes, services, assignments, onCellClick, onPersonClick, selected, changed, highlightPerson, showCoverage = true }: GridProps) {
+export function PlanGrid({ days, people, shiftTypes, services, assignments, onCellClick, onPersonClick, selected, changed, highlightPerson, showCoverage = true, flagged, need }: GridProps) {
   const types = useMemo(() => new Map(shiftTypes.map((t) => [t.id, t])), [shiftTypes]);
   const svc = useMemo(() => new Map(services.map((s) => [s.id, s])), [services]);
-  const cells = useMemo(() => new Map(assignments.map((a) => [cellKey(a.person_id, a.day), a])), [assignments]);
+  const cells = useMemo(() => {
+    const m = new Map<string, Assignment[]>();
+    for (const a of assignments) { const k = cellKey(a.person_id, a.day); m.set(k, [...(m.get(k) ?? []), a]); }
+    for (const v of m.values()) v.sort((x, y) => (types.get(x.shift_type_id)?.start_time ?? "").localeCompare(types.get(y.shift_type_id)?.start_time ?? ""));
+    return m;
+  }, [assignments, types]);
   const cov = useMemo(() => coverage(assignments), [assignments]);
   const covSvc = useMemo(() => coverageByService(assignments), [assignments]);
   const timed = shiftTypes.filter((t) => t.start_time);
@@ -62,23 +70,25 @@ export function PlanGrid({ days, people, shiftTypes, services, assignments, onCe
               </th>
               {days.map((d) => {
                 const k = cellKey(p.id, d);
-                const a = cells.get(k);
-                const st = a && types.get(a.shift_type_id);
-                const s = a?.service_id ? svc.get(a.service_id) : undefined;
-                const content = st ? (
-                  <span className="flex flex-col items-center leading-none">
-                    <ShiftChip code={st.code} color={st.color} wide />
-                    {s && <span className="mt-0.5 max-w-[2.4rem] truncate text-[9px] muted">{s.name}</span>}
+                const list = cells.get(k) ?? [];
+                const sts = list.map((a) => types.get(a.shift_type_id)).filter((x): x is ShiftType => !!x);
+                const s = list[0]?.service_id ? svc.get(list[0].service_id) : undefined;
+                const content = sts.length > 0 ? (
+                  <span className="flex flex-col items-center gap-0.5 leading-none">
+                    {sts.map((st) => <ShiftChip key={st.id} code={st.code} color={st.color} wide small={sts.length > 1} />)}
+                    {s && sts.length === 1 && <span className="mt-0.5 max-w-[2.4rem] truncate text-[9px] muted">{s.name}</span>}
                   </span>
                 ) : null;
+                const st = sts[0];
                 return (
                   <td key={d} className={clsx("h-12 border-b border-l border-line p-0 text-center",
                     isWeekend(d) && "bg-ink/[0.035]",
+                    flagged?.has(k) && "cell-flag",
                     selected?.has(k) && "cell-sel",
                     changed?.has(k) && "cell-changed")}>
                     {onCellClick ? (
                       <button className="flex h-full w-full items-center justify-center hover:bg-ink/[0.05]"
-                        onClick={() => onCellClick(p.id, d)} aria-label={`${personName(p)}, ${dayLong(d)}: ${st ? st.name : "vuoto"}`}>
+                        onClick={() => onCellClick(p.id, d)} aria-label={`${personName(p)}, ${dayLong(d)}: ${st ? sts.map((x) => x.name).join(" e ") : "vuoto"}`}>
                         {content}
                       </button>
                     ) : content}
@@ -90,7 +100,7 @@ export function PlanGrid({ days, people, shiftTypes, services, assignments, onCe
           {showCoverage && timed.length > 0 && (
             <>
               <tr>
-                <td colSpan={days.length + 1} className="sticky left-0 bg-ink/[0.035] px-2 pb-1 pt-3 text-xs font-medium muted">Persone per turno</td>
+                <td colSpan={days.length + 1} className="sticky left-0 bg-ink/[0.035] px-2 pb-1 pt-3 text-xs font-medium muted">{need ? "Persone per servizio (presenti/richieste)" : "Persone per turno"}</td>
               </tr>
               {timed.map((t) => (
                 <tr key={t.id}>
@@ -99,7 +109,14 @@ export function PlanGrid({ days, people, shiftTypes, services, assignments, onCe
                   </th>
                   {days.map((d) => {
                     const n = cov[d]?.[t.id] ?? 0;
-                    return <td key={d} className={clsx("border-b border-l border-line text-center text-xs tnum", n === 0 ? "text-ink/20" : "")}>{n}</td>;
+                    const want = need?.get(`${d}|${t.id}`);
+                    const short = want !== undefined && n < want;
+                    return (
+                      <td key={d} className={clsx("border-b border-l border-line text-center text-xs tnum", short ? "cov-short" : n === 0 ? "text-ink/20" : "")}
+                        title={want !== undefined ? `${n} su ${want}` : undefined}>
+                        {want === 0 && n === 0 ? "·" : want !== undefined ? `${n}/${want}` : n}
+                      </td>
+                    );
                   })}
                 </tr>
               ))}

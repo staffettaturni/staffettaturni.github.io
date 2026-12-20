@@ -13,23 +13,25 @@ export default function ServicesTab({ team }: { team: Team }) {
   const save = useMutation({ mutationFn: () => saveService({ ...edit!, team_id: team.id, name: edit!.name!.trim() }), onSuccess: () => { refresh(); setEdit(null); } });
   const remove = useMutation({ mutationFn: (id: string) => removeService(id), onSuccess: () => { refresh(); setDel(null); setEdit(null); } });
 
+  const hotel = team.category === "hotel_ristoranti";
+  const word = hotel ? "ristorante" : "reparto";
   if (services.isLoading) return <Loading />;
   const list = services.data ?? [];
   return (
     <div>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <p className="text-sm muted">Facoltativi: locali, reparti o postazioni da coprire (es. Ristorante 1, Sala, Cucina).</p>
+        <p className="text-sm muted">{hotel ? "I ristoranti dell'hotel. I loro servizi (colazione, pranzo, cena) si creano nella scheda Servizi." : "Facoltativi: locali, reparti o postazioni da coprire (es. Ristorante 1, Sala, Cucina)."}</p>
         <button className="btn btn-primary shrink-0" onClick={() => setEdit({ name: "", sort_order: list.length + 1 })}>Aggiungi</button>
       </div>
       <ErrorText error={services.error} />
-      {list.length === 0 ? <Empty>Nessun servizio: i turni valgono per tutto il team.</Empty> : (
+      {list.length === 0 ? <Empty>{hotel ? "Nessun ristorante." : "Nessun reparto: i turni valgono per tutto il team."}</Empty> : (
         <ul className="list">
           {list.map((s) => (
             <li key={s.id}><button className="w-full px-3 py-3 text-left font-medium hover:bg-ink/[0.04]" onClick={() => setEdit(s)}>{s.name}</button></li>
           ))}
         </ul>
       )}
-      <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? "Modifica servizio" : "Nuovo servizio"}
+      <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? `Modifica ${word}` : `Nuovo ${word}`}
         footer={<>
           {edit?.id && <button className="btn btn-danger mr-auto" onClick={() => setDel(edit as Service)}>Togli</button>}
           <button className="btn" onClick={() => setEdit(null)}>Annulla</button>
@@ -40,7 +42,7 @@ export default function ServicesTab({ team }: { team: Team }) {
           <ErrorText error={save.error} />
         </>}
       </Sheet>
-      <Confirm open={!!del} onClose={() => setDel(null)} title="Togliere il servizio?" confirmLabel="Togli" danger
+      <Confirm open={!!del} onClose={() => setDel(null)} title={`Togliere il ${word}?`} confirmLabel="Togli" danger
         text="Non si potrà più scegliere nei piani. Quello che è già pubblicato resta." onConfirm={() => del && remove.mutate(del.id)} />
     </div>
   );

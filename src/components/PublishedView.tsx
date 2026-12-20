@@ -65,18 +65,22 @@ export function PublishedView({ snap, previous, me }: { snap: Snapshot; previous
           )}
           <ul className="list">
             {days.map((d) => {
-              const a = mine.find((x) => x.day === d);
-              const st = a && types.get(a.shift_type_id);
+              const list = mine.filter((x) => x.day === d).map((a) => ({ a, st: types.get(a.shift_type_id) }))
+                .filter((x) => x.st).sort((x, y) => (x.st!.start_time ?? "").localeCompare(y.st!.start_time ?? ""));
               return (
-                <li key={d} className={`flex items-center gap-3 px-3 py-2 ${d === today ? "row-hl" : ""} ${changed?.has(`${personObj.id}|${d}`) ? "border-l-[3px] border-l-signal" : ""}`}>
-                  <span className="w-24 shrink-0 text-sm capitalize">{dayLong(d).split(" ").slice(0, 2).join(" ")}</span>
-                  {st ? (
-                    <>
-                      <ShiftChip code={st.code} color={st.color} />
-                      <span className="min-w-0 flex-1 truncate text-sm">{st.name}{a?.service_id && <span className="muted"> · {svc.get(a.service_id)}</span>}</span>
-                      <span className="text-xs muted tnum">{timeLabel(st)}</span>
-                    </>
-                  ) : <span className="text-sm muted">—</span>}
+                <li key={d} className={`flex items-start gap-3 px-3 py-2 ${d === today ? "row-hl" : ""} ${changed?.has(`${personObj.id}|${d}`) ? "border-l-[3px] border-l-signal" : ""}`}>
+                  <span className="w-24 shrink-0 pt-1 text-sm capitalize">{dayLong(d).split(" ").slice(0, 2).join(" ")}</span>
+                  {list.length > 0 ? (
+                    <span className="min-w-0 flex-1 space-y-1">
+                      {list.map(({ a, st }) => (
+                        <span key={st!.id} className="flex items-center gap-3">
+                          <ShiftChip code={st!.code} color={st!.color} />
+                          <span className="min-w-0 flex-1 truncate text-sm">{st!.name}{a.service_id && <span className="muted"> · {svc.get(a.service_id)}</span>}</span>
+                          <span className="text-xs muted tnum">{timeLabel(st!)}</span>
+                        </span>
+                      ))}
+                    </span>
+                  ) : <span className="pt-1 text-sm muted">—</span>}
                 </li>
               );
             })}

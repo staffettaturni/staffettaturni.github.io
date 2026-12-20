@@ -1,7 +1,7 @@
 // Unico punto di accesso ai dati: i componenti non usano Supabase direttamente.
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./client";
-import type { Assignment, Person, Plan, PlanVersion, Service, ShiftType, Snapshot, Team } from "@/types";
+import type { Assignment, Person, Plan, PlanRequest, PlanVersion, Service, ShiftType, Snapshot, Team } from "@/types";
 
 export type { Session };
 
@@ -103,13 +103,13 @@ export async function listTeams(): Promise<Team[]> {
   const rows = check(
     await supabase
       .from("team_memberships")
-      .select("role, person_id, teams!inner(id, name, deleted_at)")
+      .select("role, person_id, teams!inner(id, name, category, settings, deleted_at)")
       .eq("user_id", uid ?? "")
       .is("deleted_at", null),
-  ) as unknown as { role: Team["role"]; person_id: string | null; teams: { id: string; name: string; deleted_at: string | null } }[];
+  ) as unknown as { role: Team["role"]; person_id: string | null; teams: { id: string; name: string; category: Team["category"]; settings: Team["settings"]; deleted_at: string | null } }[];
   return rows
     .filter((r) => !r.teams.deleted_at)
-    .map((r) => ({ id: r.teams.id, name: r.teams.name, role: r.role, person_id: r.person_id }))
+    .map((r) => ({ id: r.teams.id, name: r.teams.name, role: r.role, person_id: r.person_id, category: r.teams.category, settings: r.teams.settings ?? {} }))
     .sort((a, b) => a.name.localeCompare(b.name, "it"));
 }
 
@@ -121,6 +121,10 @@ export async function renameTeam(id: string, name: string) {
   check(await supabase.from("teams").update({ name }).eq("id", id));
 }
 
+export async function saveTeamSettings(id: string, v: { category?: Team["category"]; settings?: Team["settings"] }) {
+  check(await supabase.from("teams").update(v).eq("id", id));
+}
+
 export async function archiveTeam(id: string) {
   check(await supabase.from("teams").update({ deleted_at: new Date().toISOString() }).eq("id", id));
 }
@@ -129,13 +133,16 @@ export async function archiveTeam(id: string) {
 
 export async function listPeople(teamId: string): Promise<Person[]> {
   return check(
-    await supabase.from("people").select("id, team_id, first_name, last_name, contact, user_id, sort_order, deleted_at")
+    await supabase.from("people").select("id, team_id, first_name, last_name, contact, user_id, sort_order, deleted_at, contract, excluded_shift_types, availability")
       .eq("team_id", teamId).is("deleted_at", null).order("sort_order").order("first_name"),
   ) as Person[];
 }
 
 export async function savePerson(p: Partial<Person> & { team_id: string; first_name: string }) {
-  const row = { first_name: p.first_name, last_name: p.last_name || null, contact: p.contact || null, sort_order: p.sort_order ?? 0 };
+  const row: Record<string, unknown> = { first_name: p.first_name, last_name: p.last_name || null, contact: p.contact || null, sort_order: p.sort_order ?? 0 };
+  if (p.contract !== undefined) row.contract = p.contract;
+  if (p.excluded_shift_types !== undefined) row.excluded_shift_types = p.excluded_shift_types;
+  if (p.availability !== undefined) row.availability = p.availability;
   if (p.id) check(await supabase.from("people").update(row).eq("id", p.id));
   else check(await supabase.from("people").insert({ ...row, team_id: p.team_id }));
 }
@@ -159,6 +166,8 @@ export async function saveShiftType(t: Partial<ShiftType> & { team_id: string })
     name: t.name, code: t.code, color: t.color, counts_as_work: t.counts_as_work, sort_order: t.sort_order ?? 0,
     start_time: t.start_time || null, end_time: t.end_time || null,
     start_time2: t.start_time2 || null, end_time2: t.end_time2 || null,
+    service_id: t.service_id || null, min_staff: t.min_staff ?? null,
+    active_from: t.active_from || null, active_to: t.active_to || null,
   };
   if (t.id) check(await supabase.from("shift_types").update(row).eq("id", t.id));
   else check(await supabase.from("shift_types").insert({ ...row, team_id: t.team_id }));
@@ -223,21 +232,25 @@ export async function listAssignments(planId: string): Promise<Assignment[]> {
  * Scrive un gruppo di caselle: per ognuna la vecchia assegnazione diventa
  * cancellata (logicamente) e la nuova viene inserita. shift_type_id null = svuota.
  */
-export async function setCells(
-  plan: Plan,
-  cells: { person_id: string; day: string; shift_type_id: string | null; service_id: string | null }[],
-  current: Assignment[],
-) {
+/** Una casella (persona e giorno) diventa esattamente l'elenco di turni dato; elenco vuoto = svuota. */
+export interface CellWrite { person_id: string; day: string; shift_type_ids: string[]; service_id?: string | null }
+
+export async function setCells(plan: Plan, cells: CellWrite[], current: Assignment[]) {
   if (cells.length === 0) return;
-  const byCell = new Map(current.map((a) => [`${a.person_id}|${a.day}`, a]));
+  const byCell = new Map<string, Assignment[]>();
+  for (const a of current) byCell.set(`${a.person_id}|${a.day}`, [...(byCell.get(`${a.person_id}|${a.day}`) ?? []), a]);
   const toRemove: string[] = [];
   const toInsert: object[] = [];
   for (const c of cells) {
-    const old = byCell.get(`${c.person_id}|${c.day}`);
-    if (old && old.shift_type_id === c.shift_type_id && (old.service_id ?? null) === c.service_id) continue;
-    if (old?.id) toRemove.push(old.id);
-    if (c.shift_type_id) {
-      toInsert.push({ plan_id: plan.id, team_id: plan.team_id, person_id: c.person_id, day: c.day, shift_type_id: c.shift_type_id, service_id: c.service_id });
+    const old = byCell.get(`${c.person_id}|${c.day}`) ?? [];
+    const want = [...new Set(c.shift_type_ids)];
+    for (const a of old) {
+      const keep = want.includes(a.shift_type_id) && (c.service_id === undefined || (a.service_id ?? null) === (c.service_id ?? null));
+      if (!keep && a.id) toRemove.push(a.id);
+    }
+    for (const id of want) {
+      const exists = old.some((a) => a.shift_type_id === id && (c.service_id === undefined || (a.service_id ?? null) === (c.service_id ?? null)));
+      if (!exists) toInsert.push({ plan_id: plan.id, team_id: plan.team_id, person_id: c.person_id, day: c.day, shift_type_id: id, service_id: c.service_id ?? null });
     }
   }
   const now = new Date().toISOString();
@@ -247,6 +260,23 @@ export async function setCells(
   for (let i = 0; i < toInsert.length; i += 500) {
     check(await supabase.from("assignments").insert(toInsert.slice(i, i + 500)));
   }
+}
+
+// ---------- esigenze del piano ----------
+
+export async function listRequests(planId: string): Promise<PlanRequest[]> {
+  return check(await supabase.from("plan_requests").select("id, plan_id, team_id, kind, person_id, shift_type_id, day, day_to, extra, note")
+    .eq("plan_id", planId).is("deleted_at", null).order("day")) as PlanRequest[];
+}
+
+export async function saveRequest(plan: Plan, r: PlanRequest) {
+  const row = { kind: r.kind, person_id: r.person_id, shift_type_id: r.shift_type_id, day: r.day, day_to: r.day_to || null, extra: r.extra, note: r.note || null };
+  if (r.id) check(await supabase.from("plan_requests").update(row).eq("id", r.id));
+  else check(await supabase.from("plan_requests").insert({ ...row, plan_id: plan.id, team_id: plan.team_id }));
+}
+
+export async function removeRequest(id: string) {
+  check(await supabase.from("plan_requests").update({ deleted_at: new Date().toISOString() }).eq("id", id));
 }
 
 export async function publishPlan(planId: string): Promise<number> {

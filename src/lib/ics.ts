@@ -62,7 +62,7 @@ export function buildIcs(opts: {
       const title = `${st.name}${service ? ` · ${service}` : ""} · ${opts.teamName}`;
       lines.push(
         "BEGIN:VEVENT",
-        `UID:${opts.planId}-${a.person_id}-${a.day}-${i}@staffetta`,
+        `UID:${opts.planId}-${a.person_id}-${a.day}-${a.shift_type_id.slice(0, 8)}-${i}@staffetta`,
         `DTSTAMP:${now}`,
         `DTSTART:${stamp(seg.start)}`,
         `DTEND:${stamp(seg.end)}`,

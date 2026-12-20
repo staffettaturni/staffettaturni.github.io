@@ -5,9 +5,11 @@ import { ChevronLeft, MoreHorizontal } from "lucide-react";
 import clsx from "clsx";
 import type { Assignment, Plan } from "@/types";
 import {
-  archivePlan, createShareLink, getPlan, listAssignments, listPeople, listPlans, listServices, listShareLinks, listShiftTypes,
-  listVersions, publishPlan, revokeShareLink, setCells, updatePlan,
+  archivePlan, createShareLink, getPlan, listAssignments, listPeople, listPlans, listRequests, listServices, listShareLinks, listShiftTypes,
+  listTeams, listVersions, publishPlan, revokeShareLink, setCells, updatePlan, type CellWrite,
 } from "@/data/api";
+import { buildIndex, check as checkRules, fitsPart, rulesFor, type Ctx } from "@/lib/rules";
+import { CellPicker, ControlSheet, ProposeSheet, RequestsSheet } from "./plan/PlanTools";
 import { addDays, daysBetween, dayLong, dayShort, eachDay, todayRome } from "@/lib/dates";
 import { cellKey, diffCells } from "@/lib/diff";
 import { fillCycle, suggestedShift } from "@/lib/cycle";
@@ -18,7 +20,7 @@ import { Legend } from "@/components/PublishedView";
 import { appUrl, copyText, shareOrCopy } from "@/components/download";
 import { Confirm, Empty, ErrorText, Field, Loading, Sheet, ShiftChip, Tabs } from "@/components/ui";
 
-type Panel = null | "cella" | "ciclo" | "copia" | "pubblica" | "link" | "totali" | "altro";
+type Panel = null | "cella" | "ciclo" | "copia" | "pubblica" | "link" | "totali" | "altro" | "esigenze" | "proponi" | "controllo";
 
 export default function PlanEditorPage() {
   const { teamId = "", planId = "" } = useParams();
@@ -30,6 +32,8 @@ export default function PlanEditorPage() {
   const services = useQuery({ queryKey: ["services", teamId], queryFn: () => listServices(teamId) });
   const assignments = useQuery({ queryKey: ["assignments", planId], queryFn: () => listAssignments(planId) });
   const versions = useQuery({ queryKey: ["versions", teamId, planId], queryFn: () => listVersions(teamId, planId) });
+  const teams = useQuery({ queryKey: ["teams"], queryFn: listTeams });
+  const requests = useQuery({ queryKey: ["requests", planId], queryFn: () => listRequests(planId) });
 
   const [panel, setPanel] = useState<Panel>(null);
   const [target, setTarget] = useState<{ person_id: string; day: string }[]>([]);
@@ -43,10 +47,12 @@ export default function PlanEditorPage() {
     qc.invalidateQueries({ queryKey: ["assignments", planId] });
   };
   const write = useMutation({
-    mutationFn: (cells: { person_id: string; day: string; shift_type_id: string | null; service_id: string | null }[]) =>
-      setCells(plan.data!, cells, assignments.data ?? []),
+    mutationFn: (cells: CellWrite[]) => setCells(plan.data!, cells, assignments.data ?? []),
     onSettled: refresh,
   });
+  const team = teams.data?.find((t) => t.id === teamId);
+  const rules = useMemo(() => rulesFor(team?.category, team?.settings?.rules), [team]);
+  const hotel = team?.category === "hotel_ristoranti";
 
   const days = useMemo(() => (plan.data ? eachDay(plan.data.start_date, plan.data.end_date) : []), [plan.data]);
   const published = versions.data?.[0]?.snapshot;
@@ -60,6 +66,19 @@ export default function PlanEditorPage() {
     const extra = (published?.people ?? []).filter((p) => !active.some((a) => a.id === p.id) && assignments.data?.some((x) => x.person_id === p.id));
     return [...active, ...extra];
   }, [people.data, published, assignments.data]);
+
+  const ctx: Ctx | null = useMemo(() => (plan.data && people.data && types.data
+    ? { days: eachDay(plan.data.start_date, plan.data.end_date), people: people.data, slots: types.data, requests: requests.data ?? [], rules }
+    : null), [plan.data, people.data, types.data, requests.data, rules]);
+  const issues = useMemo(() => (ctx && assignments.data ? checkRules(ctx, assignments.data) : []), [ctx, assignments.data]);
+  const index = useMemo(() => (ctx ? buildIndex(ctx) : null), [ctx]);
+  const flagged = useMemo(() => new Set(issues.filter((i) => i.person_id && i.day).map((i) => cellKey(i.person_id!, i.day!))), [issues]);
+  const need = useMemo(() => {
+    if (!ctx || !index || !ctx.slots.some((s) => s.min_staff != null)) return undefined;
+    const m = new Map<string, number>();
+    for (const d of ctx.days) for (const s of index.workSlots) if (s.min_staff != null || !index.open(d, s)) m.set(`${d}|${s.id}`, index.need(d, s));
+    return m;
+  }, [ctx, index]);
 
   if ([plan, people, types, services, assignments].some((q) => q.isLoading)) return <Loading />;
   const err = [plan, people, types, services, assignments].find((q) => q.error)?.error;
@@ -84,10 +103,31 @@ export default function PlanEditorPage() {
   }
 
   function applyPick(shiftTypeId: string | null) {
-    write.mutate(target.map((t) => ({ ...t, shift_type_id: shiftTypeId, service_id: shiftTypeId ? service : null })));
+    write.mutate(target.map((t) => ({ ...t, shift_type_ids: shiftTypeId ? [shiftTypeId] : [], service_id: shiftTypeId ? service : null })));
     setPanel(null);
     if (selecting) { setSelected(new Set()); setSelecting(false); }
   }
+  function applyMany(ids: string[]) {
+    write.mutate(target.map((t) => ({ ...t, shift_type_ids: ids })));
+    setPanel(null);
+    if (selecting) { setSelected(new Set()); setSelecting(false); }
+  }
+  const multi = rules.servizi_full > 1;
+  // perché un servizio non va bene per quella persona in quel giorno
+  const hintsFor = (personId: string, d: string) => {
+    const m = new Map<string, string>();
+    const pd = index?.personDay.get(`${personId}|${d}`);
+    const person = people.data?.find((x) => x.id === personId);
+    for (const t of st) {
+      if (index && t.counts_as_work && t.start_time && !index.open(d, t)) m.set(t.id, "chiuso in questo giorno");
+      else if (person?.excluded_shift_types?.includes(t.id)) m.set(t.id, "non lo fa");
+      else if (pd && pd.part !== "tutto" && t.start_time) {
+        if (!fitsPart(t, pd.part, rules)) m.set(t.id, pd.part === "nessuna" ? pd.why : `${pd.why}: ${pd.part}`);
+      }
+    }
+    return m;
+  };
+  const errorsN = issues.filter((i) => i.level === "errore").length;
 
   const unpublished = changed?.size ?? (list.length > 0 ? list.length : 0);
 
@@ -105,9 +145,11 @@ export default function PlanEditorPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <button className={clsx("btn", selecting && "btn-primary")} onClick={() => { setSelecting(!selecting); setSelected(new Set()); }}>{selecting ? "Fine selezione" : "Seleziona"}</button>
-          <button className="btn" onClick={() => setPanel("ciclo")}>Ciclo</button>
-          <button className="btn" onClick={() => setPanel("totali")}>Totali</button>
-          <button className="btn" onClick={() => setPanel("link")}>Link</button>
+          <button className="btn" onClick={() => setPanel("esigenze")}>Esigenze{(requests.data?.length ?? 0) > 0 && <span className="mono text-xs muted"> {requests.data!.length}</span>}</button>
+          <button className="btn" onClick={() => setPanel("proponi")}>Proponi</button>
+          <button className={clsx("btn", errorsN > 0 && "border-signal text-signal")} onClick={() => setPanel("controllo")}>
+            {errorsN > 0 ? `${errorsN} da sistemare` : issues.length > 0 ? `${issues.length} ${issues.length === 1 ? "avviso" : "avvisi"}` : "Regole ok"}
+          </button>
           <button className="btn btn-signal" onClick={() => setPanel("pubblica")}>Pubblica</button>
           <button className="btn btn-ghost w-9 p-0" onClick={() => setPanel("altro")} aria-label="Altro"><MoreHorizontal size={18} /></button>
         </div>
@@ -119,7 +161,7 @@ export default function PlanEditorPage() {
           <button className="btn btn-primary h-8" disabled={selected.size === 0} onClick={() => {
             setTarget([...selected].map((k) => { const [person_id, d] = k.split("|"); return { person_id, day: d }; }));
             setPanel("cella");
-          }}>Scegli turno</button>
+          }}>{multi ? "Scegli servizi" : "Scegli turno"}</button>
         </div>
       )}
       <ErrorText error={write.error} />
@@ -131,7 +173,7 @@ export default function PlanEditorPage() {
           <Tabs value={view} onChange={setView} items={[{ value: "griglia", label: "Griglia" }, { value: "giorno", label: "Giorno" }]} />
           {view === "griglia" ? (
             <PlanGrid days={days} people={visiblePeople} shiftTypes={st} services={sv} assignments={list}
-              onCellClick={onCell} selected={selected} changed={p.current_version ? changed : undefined} />
+              onCellClick={onCell} selected={selected} changed={p.current_version ? changed : undefined} flagged={flagged} need={need} />
           ) : (
             <DayPanel days={days} day={day ?? (days.includes(todayRome()) ? todayRome() : days[0])} setDay={setDay}>
               {(d) => <DayView day={d} people={visiblePeople} shiftTypes={st} services={sv} assignments={list}
@@ -146,6 +188,12 @@ export default function PlanEditorPage() {
       {/* Scelta del turno per una o più caselle */}
       <Sheet open={panel === "cella"} onClose={() => setPanel(null)}
         title={target.length === 1 ? `${personName(visiblePeople.find((x) => x.id === target[0].person_id) ?? { first_name: "?", last_name: null })}, ${dayLong(target[0].day)}` : `${target.length} caselle`}>
+        {multi ? (
+          <CellPicker key={target.map((t) => cellKey(t.person_id, t.day)).join(",")} slots={st} venues={sv}
+            initial={target.length === 1 ? list.filter((a) => a.person_id === target[0].person_id && a.day === target[0].day).map((a) => a.shift_type_id) : []}
+            hints={target.length === 1 ? hintsFor(target[0].person_id, target[0].day) : new Map()}
+            onSave={applyMany} onClear={() => applyMany([])} />
+        ) : (<>
         {sv.length > 0 && (
           <div className="mb-3">
             <span className="label">Servizio</span>
@@ -166,7 +214,12 @@ export default function PlanEditorPage() {
           ))}
           <button onClick={() => applyPick(null)} className="rounded-md border border-dashed border-line px-3 py-2.5 text-left text-sm muted hover:bg-ink/[0.04]">Svuota</button>
         </div>
+        </>)}
       </Sheet>
+
+      <RequestsSheet open={panel === "esigenze"} onClose={() => setPanel(null)} plan={p} people={people.data ?? []} slots={st} venues={sv} requests={requests.data ?? []} hotel={hotel} />
+      {ctx && <ProposeSheet open={panel === "proponi"} onClose={() => setPanel(null)} ctx={ctx} current={list} onApply={(cells) => { write.mutate(cells); setPanel(null); }} />}
+      <ControlSheet open={panel === "controllo"} onClose={() => setPanel(null)} issues={issues} />
 
       <CycleSheet open={panel === "ciclo"} onClose={() => setPanel(null)} plan={p} people={people.data ?? []} types={st} services={sv}
         onApply={(cells) => { write.mutate(cells); setPanel(null); }} />
@@ -176,7 +229,7 @@ export default function PlanEditorPage() {
       <LinksSheet open={panel === "link"} onClose={() => setPanel(null)} plan={p} />
       <PublishSheet open={panel === "pubblica"} onClose={() => setPanel(null)} plan={p} changes={p.current_version ? (changed?.size ?? 0) : list.length}
         onDone={() => { qc.invalidateQueries({ queryKey: ["plan", planId] }); qc.invalidateQueries({ queryKey: ["versions", teamId] }); qc.invalidateQueries({ queryKey: ["versions", teamId, planId] }); qc.invalidateQueries({ queryKey: ["plans", teamId] }); }} />
-      <OtherSheet open={panel === "altro"} onClose={() => setPanel(null)} plan={p} onCopy={() => setPanel("copia")}
+      <OtherSheet open={panel === "altro"} onClose={() => setPanel(null)} plan={p} onCopy={() => setPanel("copia")} onOpen={(x) => setPanel(x)}
         onSaved={() => { qc.invalidateQueries({ queryKey: ["plan", planId] }); qc.invalidateQueries({ queryKey: ["plans", teamId] }); }}
         onArchived={() => { qc.invalidateQueries({ queryKey: ["plans", teamId] }); nav(`/team/${teamId}`); }} />
     </div>
@@ -198,7 +251,7 @@ function DayPanel({ days, day, setDay, children }: { days: string[]; day: string
   );
 }
 
-type Cell = { person_id: string; day: string; shift_type_id: string | null; service_id: string | null };
+type Cell = CellWrite;
 
 function CycleSheet({ open, onClose, plan, people, types, services, onApply }: {
   open: boolean; onClose: () => void; plan: Plan; people: { id: string; first_name: string; last_name: string | null }[];
@@ -221,7 +274,7 @@ function CycleSheet({ open, onClose, plan, people, types, services, onApply }: {
     const cells: Cell[] = [];
     for (const d of eachDay(from, to)) for (const pid of ids) {
       const a = byCell.get(cellKey(pid, d));
-      cells.push({ person_id: pid, day: d, shift_type_id: a?.shift_type_id ?? null, service_id: a?.service_id ?? null });
+      cells.push({ person_id: pid, day: d, shift_type_ids: a ? [a.shift_type_id] : [], service_id: a?.service_id ?? null });
     }
     onApply(cells);
   }
@@ -286,17 +339,21 @@ function CopySheet({ open, onClose, plan, current, onApply }: { open: boolean; o
       const source = others.find((x) => x.id === src)!;
       const rows = await listAssignments(src);
       const len = daysBetween(plan.start_date, plan.end_date);
-      const cells: Cell[] = [];
+      const byCell = new Map<string, Cell>();
       for (const a of rows) {
         const i = daysBetween(source.start_date, a.day);
         if (i < 0 || i > len) continue;
-        cells.push({ person_id: a.person_id, day: addDays(plan.start_date, i), shift_type_id: a.shift_type_id, service_id: a.service_id });
+        const day = addDays(plan.start_date, i);
+        const k = cellKey(a.person_id, day);
+        const c = byCell.get(k) ?? { person_id: a.person_id, day, shift_type_ids: [], service_id: a.service_id };
+        c.shift_type_ids.push(a.shift_type_id);
+        byCell.set(k, c);
       }
-      const touched = new Set(cells.map((c) => c.person_id));
-      for (const a of current) if (touched.has(a.person_id) && !cells.some((c) => c.person_id === a.person_id && c.day === a.day)) {
-        cells.push({ person_id: a.person_id, day: a.day, shift_type_id: null, service_id: null });
+      const touched = new Set([...byCell.values()].map((c) => c.person_id));
+      for (const a of current) if (touched.has(a.person_id) && !byCell.has(cellKey(a.person_id, a.day))) {
+        byCell.set(cellKey(a.person_id, a.day), { person_id: a.person_id, day: a.day, shift_type_ids: [], service_id: null });
       }
-      onApply(cells);
+      onApply([...byCell.values()]);
     } catch (e) { setError(e); } finally { setBusy(false); }
   }
 
@@ -396,13 +453,18 @@ function PublishSheet({ open, onClose, plan, changes, onDone }: { open: boolean;
   );
 }
 
-function OtherSheet({ open, onClose, plan, onCopy, onSaved, onArchived }: { open: boolean; onClose: () => void; plan: Plan; onCopy: () => void; onSaved: () => void; onArchived: () => void }) {
+function OtherSheet({ open, onClose, plan, onCopy, onOpen, onSaved, onArchived }: { open: boolean; onClose: () => void; plan: Plan; onCopy: () => void; onOpen: (p: "link" | "totali" | "ciclo") => void; onSaved: () => void; onArchived: () => void }) {
   const [name, setName] = useState(plan.name);
   const [ask, setAsk] = useState(false);
   const save = useMutation({ mutationFn: () => updatePlan(plan.id, { name: name.trim() }), onSuccess: () => { onSaved(); onClose(); } });
   const arch = useMutation({ mutationFn: () => archivePlan(plan.id), onSuccess: onArchived });
   return (
     <Sheet open={open} onClose={onClose} title="Altro">
+      <div className="mb-5 grid grid-cols-3 gap-2">
+        <button className="btn" onClick={() => onOpen("link")}>Link</button>
+        <button className="btn" onClick={() => onOpen("totali")}>Totali</button>
+        <button className="btn" onClick={() => onOpen("ciclo")}>Ciclo</button>
+      </div>
       <Field label="Nome del piano"><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
       <button className="btn w-full" disabled={!name.trim() || save.isPending} onClick={() => save.mutate()}>Salva il nome</button>
       <button className="btn mt-2 w-full" onClick={onCopy}>Copia i turni da un altro piano</button>

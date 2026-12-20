@@ -50,5 +50,7 @@ body { @apply bg-paper text-ink antialiased; }
   .row-hl { @apply bg-signal/[0.07]; }
   .cell-sel { @apply !bg-signal/15 shadow-[inset_0_0_0_2px_rgb(var(--signal))]; }
   .cell-changed { @apply shadow-[inset_0_0_0_2px_rgb(var(--signal)/0.55)]; }
+  .cell-flag { background-image: linear-gradient(135deg, rgb(var(--signal)) 0 7px, transparent 7px); }
+  .cov-short { @apply bg-signal/15 font-semibold text-signal; }
   .note { @apply rounded-md border border-line bg-card px-3 py-2.5 text-sm; }
 }

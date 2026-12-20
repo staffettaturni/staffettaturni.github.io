@@ -1,10 +1,47 @@
 export type Role = "planner" | "member";
 
+export type Category = "generico" | "hotel_ristoranti";
+
+export interface TeamRules {
+  copertura: boolean;          // tutti i servizi coperti
+  off_settimanale: boolean;    // un giorno off a settimana (6 su 7)
+  mezza_giornata: boolean;     // prima dell'off solo mattina, dopo solo pomeriggio
+  spezzati: boolean;           // spezzati solo se servono, uguali nella settimana
+  pausa_spezzato: number;      // ore di pausa oltre le quali due servizi fanno uno spezzato
+  cambio_mattina: string;      // "HH:MM": prima è mattina, dopo è pomeriggio
+  servizi_full: number;        // servizi al giorno di un full time
+  servizi_part: number;        // servizi al giorno di un part time
+}
+
+export interface TeamSettings { rules?: Partial<TeamRules> }
+
 export interface Team {
   id: string;
   name: string;
   role: Role;
   person_id: string | null;
+  category?: Category;
+  settings?: TeamSettings;
+}
+
+export type DayPart = "tutto" | "mattina" | "pomeriggio" | "nessuna";
+
+/** Disponibilità fissa: in quel giorno della settimana (1 = lunedì … 7 = domenica) lavora solo in quella parte. */
+export interface Availability { weekday: number; part: Exclude<DayPart, "tutto">; until?: string | null; note?: string | null }
+
+export type RequestKind = "off" | "ferie" | "solo_mattina" | "solo_pomeriggio" | "non_disponibile" | "extra" | "chiuso";
+
+export interface PlanRequest {
+  id?: string;
+  plan_id?: string;
+  team_id?: string;
+  kind: RequestKind;
+  person_id: string | null;
+  shift_type_id: string | null;
+  day: string;
+  day_to: string | null;
+  extra: number | null;
+  note: string | null;
 }
 
 export interface Person {
@@ -16,6 +53,9 @@ export interface Person {
   user_id?: string | null;
   sort_order?: number;
   deleted_at?: string | null;
+  contract?: "full" | "part" | null;
+  excluded_shift_types?: string[];
+  availability?: Availability[];
 }
 
 export interface ShiftType {
@@ -31,6 +71,10 @@ export interface ShiftType {
   counts_as_work: boolean;
   sort_order?: number;
   deleted_at?: string | null;
+  service_id?: string | null;   // ristorante
+  min_staff?: number | null;    // persone minime
+  active_from?: string | null;  // aperto dal
+  active_to?: string | null;    // aperto fino al
 }
 
 export interface Service {
