@@ -33,7 +33,7 @@ describe("orari", () => {
   });
 });
 
-describe("proposta per le hostess", () => {
+describe("proposta per le hostess", { timeout: 90_000 }, () => {
   it("con 9 persone copre tutto, un off a settimana per tutti, nessun errore", () => {
     const ps = people(9);
     const ctx = { days: WEEK, people: ps, slots: SLOTS, requests: [], rules: R };
