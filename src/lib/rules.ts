@@ -66,7 +66,8 @@ export function isSplitDay(sts: ShiftType[], r: TeamRules): boolean {
 }
 
 export function isActive(st: ShiftType, day: string): boolean {
-  return (!st.active_from || day >= st.active_from) && (!st.active_to || day <= st.active_to);
+  return (!st.active_from || day >= st.active_from) && (!st.active_to || day <= st.active_to)
+    && !(st.closed_weekdays ?? []).includes(isoWeekday(day));
 }
 
 /** Giorno della settimana ISO: 1 = lunedì … 7 = domenica. */
@@ -219,8 +220,8 @@ function rng(seed: number) {
  * Prova molte volte con scelte un po' diverse e tiene la proposta migliore:
  * prima la copertura, poi il riposo a mezza giornata intorno all'off, poi meno spezzati e divisi in modo uguale.
  */
-export function propose(c: Ctx, fixed: Assignment[], tries = 8, seed = 7): ProposeResult {
-  let best: { res: ProposeResult & { half: number; imbalance: number; under: number }; score: number } | null = null;
+export function propose(c: Ctx, fixed: Assignment[], tries = 12, seed = 20261220): ProposeResult {
+  let best: { res: ProposeResult & { half: number; imbalance: number; under: number; spread: number }; score: number } | null = null;
   const rand = rng(seed);
   for (let t = 0; t < tries; t++) {
     const res = once(c, fixed, rand, t === 0 ? 0 : 1);
@@ -231,12 +232,12 @@ export function propose(c: Ctx, fixed: Assignment[], tries = 8, seed = 7): Propo
   return { assignments, uncovered, splits };
 }
 
-function scoreOf(res: ProposeResult & { half: number; imbalance: number; under: number }): number {
+function scoreOf(res: ProposeResult & { half: number; imbalance: number; under: number; spread: number }): number {
   const miss = res.uncovered.reduce((n, u) => n + u.missing, 0);
-  return miss * 1000 + res.half * 60 + res.imbalance * 80 + res.splits * 25 + res.under * 3;
+  return miss * 1000 + res.half * 60 + res.imbalance * 80 + res.splits * 25 + res.under * 3 + res.spread;
 }
 
-function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): ProposeResult & { half: number; imbalance: number; under: number } {
+function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): ProposeResult & { half: number; imbalance: number; under: number; spread: number } {
   const r = c.rules;
   const ix = buildIndex(c);
   const slots = ix.workSlots;
@@ -396,6 +397,72 @@ function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): P
     uncovered.push(...best!.miss);
   }
 
+  // 3b. miglioramento: si scambiano giornate intere (e giorni off) tra due persone finché la settimana migliora.
+  // Gli scambi non cambiano mai la copertura: migliorano mezza giornata, spezzati divisi, carichi uguali.
+  const locked = (pid: string, d: string) => fixedSet.has(`${pid}|${d}`) || fixedOff.has(`${pid}|${d}`)
+    || !!ix.personDay.get(`${pid}|${d}`)?.off || !!ix.personDay.get(`${pid}|${d}`)?.ferie;
+  const okFor = (p: Person, d: string, sts: ShiftType[]) => {
+    const part = ix.personDay.get(`${p.id}|${d}`)!.part;
+    return sts.every((x) => !p.excluded_shift_types?.includes(x.id) && fitsPart(x, part, r))
+      && sts.filter((x) => x.counts_as_work).length <= cap(p);
+  };
+  const weekScore = (w: string[]) => {
+    let v = 0;
+    const perSplit: number[] = [];
+    for (const p of c.people) {
+      let sp = 0, load = 0;
+      for (const d of w) {
+        const sts = day.get(`${p.id}|${d}`) ?? [];
+        load += sts.length;
+        if (isSplitDay(sts, r)) sp++;
+        v += sts.reduce((n, x) => n + halfRule(p, d, x), 0) * 60;
+        if (allowed(p, d) !== "nessuna" && sts.length < cap(p)) v += 3;
+      }
+      if (p.contract !== "part") perSplit.push(sp);
+      v += sp * sp * 6; // meglio pochi spezzati a testa che tanti a una sola persona
+      v += load * load * 0.3;
+    }
+    if (r.spezzati && perSplit.length > 1) v += Math.max(0, Math.max(...perSplit) - Math.min(...perSplit) - 1) * 80;
+    return v;
+  };
+  for (const w of weeksOf(c.days)) {
+    let cur = weekScore(w);
+    for (let pass = 0; pass < 6; pass++) {
+      let improved = false;
+      for (const d of w) for (let i = 0; i < c.people.length; i++) for (let j = i + 1; j < c.people.length; j++) {
+        const p = c.people[i], q = c.people[j];
+        if (locked(p.id, d) || locked(q.id, d) || offDays.has(`${p.id}|${d}`) || offDays.has(`${q.id}|${d}`)) continue;
+        const A = day.get(`${p.id}|${d}`) ?? [], B = day.get(`${q.id}|${d}`) ?? [];
+        if (A.length === 0 && B.length === 0) continue;
+        if (!okFor(p, d, B) || !okFor(q, d, A)) continue;
+        day.set(`${p.id}|${d}`, B); day.set(`${q.id}|${d}`, A);
+        const next = weekScore(w);
+        if (next < cur - 1e-9) { cur = next; improved = true; } else { day.set(`${p.id}|${d}`, A); day.set(`${q.id}|${d}`, B); }
+      }
+      // scambio dei giorni off: p era off in a e lavora in b, q il contrario
+      if (r.off_settimanale) for (const a of w) for (const b of w) {
+        if (a === b) continue;
+        for (const p of c.people) for (const q of c.people) {
+          if (p.id === q.id || !offDays.has(`${p.id}|${a}`) || !offDays.has(`${q.id}|${b}`)) continue;
+          if (offDays.has(`${p.id}|${b}`) || offDays.has(`${q.id}|${a}`)) continue;
+          if (locked(p.id, a) || locked(p.id, b) || locked(q.id, a) || locked(q.id, b)) continue;
+          if (ix.personDay.get(`${p.id}|${a}`)!.part === "nessuna" || ix.personDay.get(`${q.id}|${b}`)!.part === "nessuna") continue;
+          const Qa = day.get(`${q.id}|${a}`) ?? [], Pb = day.get(`${p.id}|${b}`) ?? [];
+          if (!okFor(p, a, Qa) || !okFor(q, b, Pb)) continue;
+          offDays.delete(`${p.id}|${a}`); offDays.delete(`${q.id}|${b}`); offDays.add(`${p.id}|${b}`); offDays.add(`${q.id}|${a}`);
+          day.set(`${p.id}|${a}`, Qa); day.set(`${q.id}|${a}`, []); day.set(`${q.id}|${b}`, Pb); day.set(`${p.id}|${b}`, []);
+          const next = weekScore(w);
+          if (next < cur - 1e-9) { cur = next; improved = true; }
+          else {
+            offDays.add(`${p.id}|${a}`); offDays.add(`${q.id}|${b}`); offDays.delete(`${p.id}|${b}`); offDays.delete(`${q.id}|${a}`);
+            day.set(`${p.id}|${a}`, []); day.set(`${q.id}|${a}`, Qa); day.set(`${q.id}|${b}`, []); day.set(`${p.id}|${b}`, Pb);
+          }
+        }
+      }
+      if (!improved) break;
+    }
+  }
+
   // 4. spezzati divisi in modo uguale: si scambiano giornate intere tra chi ne ha di più e chi meno
   const fits = (p: Person, d: string, sts: ShiftType[]) =>
     allowed(p, d) !== "nessuna" && sts.every((x) => !p.excluded_shift_types?.includes(x.id) && fitsPart(x, allowed(p, d), r)) &&
@@ -429,15 +496,20 @@ function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): P
   }
 
   for (const [k, sts] of day) {
+    if (sts.length === 0) continue;
     const [pid, d] = k.split("|");
     for (const st of sts) out.push({ person_id: pid, day: d, shift_type_id: st.id, service_id: fixed.find((a) => a.person_id === pid && a.day === d && a.shift_type_id === st.id)?.service_id ?? null });
   }
-  let splits = 0, half = 0, under = 0;
-  for (const p of c.people) for (const d of c.days) {
-    const sts = day.get(`${p.id}|${d}`) ?? [];
-    if (isSplitDay(sts, r)) splits++;
-    half += sts.reduce((n, x) => n + halfRule(p, d, x), 0);
-    if (allowed(p, d) !== "nessuna" && sts.length < cap(p)) under++;
+  let splits = 0, half = 0, under = 0, spread = 0;
+  for (const p of c.people) {
+    let sp = 0;
+    for (const d of c.days) {
+      const sts = day.get(`${p.id}|${d}`) ?? [];
+      if (isSplitDay(sts, r)) { splits++; sp++; }
+      half += sts.reduce((n, x) => n + halfRule(p, d, x), 0);
+      if (allowed(p, d) !== "nessuna" && sts.length < cap(p)) under++;
+    }
+    spread += sp * sp;
   }
-  return { assignments: out, uncovered, splits, half, imbalance, under };
+  return { assignments: out, uncovered, splits, half, imbalance, under, spread };
 }

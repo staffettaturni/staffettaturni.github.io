@@ -37,3 +37,7 @@
 - Una persona può avere più servizi nello stesso giorno (una casella = più servizi).
 - Controllo continuo: errori (scoperto, chiuso, non disponibile, servizio escluso, sovrapposizione, niente off) e avvisi (mezza giornata, spezzati non uguali, troppi servizi).
 - «Proponi»: riempie la bozza rispettando sempre i vincoli fissi e cercando le preferenze; prova molte combinazioni giorno per giorno e tiene la migliore; mette OFF e Ferie nei giorni liberi. Supera la v1 «solo conteggi».
+
+## D-18 Chiusure settimanali e proposta ripetibile (20/12/2026, Martina)
+- Ogni servizio può avere uno o più giorni di chiusura settimanale (nella sua scheda). In quei giorni non serve nessuno.
+- «Proponi» non è un sorteggio: con gli stessi dati dà sempre la stessa proposta, la migliore che il motore trova (copertura, poi mezza giornata intorno all'off, poi spezzati pochi e divisi, poi carichi uguali). Non è una garanzia matematica di ottimo: è verificata nei test sul caso hotel (zero spezzati e zero avvisi quando le persone bastano).

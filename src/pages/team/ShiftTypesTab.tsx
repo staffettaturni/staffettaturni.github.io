@@ -3,6 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ShiftType, Team } from "@/types";
 import { listServices, listShiftTypes, removeShiftType, saveShiftType } from "@/data/api";
 import { dayShort } from "@/lib/dates";
+import clsx from "clsx";
+
+const WD = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
 import { hhmm } from "@/lib/time";
 import { COLORS } from "@/lib/colors";
 import { timeLabel } from "@/lib/shifts";
@@ -47,6 +50,7 @@ export default function ShiftTypesTab({ team }: { team: Team }) {
                     {timeLabel(t) || "Senza orario"}{!t.counts_as_work && " · non conta come lavoro"}
                     {t.min_staff != null && ` · ${t.min_staff} ${t.min_staff === 1 ? "persona" : "persone"}`}
                     {(t.active_from || t.active_to) && ` · aperto ${t.active_from ? `dal ${dayShort(t.active_from)}` : ""}${t.active_to ? ` al ${dayShort(t.active_to)}` : ""}`}
+                    {(t.closed_weekdays ?? []).length > 0 && ` · chiuso ${[...t.closed_weekdays!].sort().map((w) => WD[w - 1]).join(", ")}`}
                   </span>
                 </span>
               </button>
@@ -109,6 +113,17 @@ export default function ShiftTypesTab({ team }: { team: Team }) {
               <Field label="Aperto dal" hint="Vuoto: sempre"><input type="date" className="input" value={edit.active_from ?? ""} onChange={(e) => setEdit({ ...edit, active_from: e.target.value || null })} /></Field>
               <Field label="Fino al"><input type="date" className="input" value={edit.active_to ?? ""} min={edit.active_from ?? undefined} onChange={(e) => setEdit({ ...edit, active_to: e.target.value || null })} /></Field>
             </div>
+            <span className="label">Giorni di chiusura settimanale</span>
+            <div className="mb-1 flex flex-wrap gap-1.5">
+              {WD.map((w, i) => {
+                const on = (edit.closed_weekdays ?? []).includes(i + 1);
+                return (
+                  <button key={w} type="button" className={clsx("pick w-12 justify-center", on && "pick-on")}
+                    onClick={() => setEdit({ ...edit, closed_weekdays: on ? (edit.closed_weekdays ?? []).filter((x) => x !== i + 1) : [...(edit.closed_weekdays ?? []), i + 1] })}>{w}</button>
+                );
+              })}
+            </div>
+            <p className="mb-3 text-xs muted">Nei giorni segnati il servizio è chiuso: non serve nessuno e la proposta non ci mette persone.</p>
           </>}
           <ErrorText error={save.error} />
         </>}

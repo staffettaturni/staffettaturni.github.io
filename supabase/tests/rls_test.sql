@@ -74,6 +74,8 @@ begin
 
   tok := public.create_share_link(p);
   insert into ctx values ('link', tok);
+  update public.shift_types set closed_weekdays = '{1}' where id = st;
+  insert into esito(test, ok) values ('planner imposta il giorno di chiusura', (select closed_weekdays from public.shift_types where id = st) = '{1}');
 end $$;
 
 -- il membro entra nel team come lo creerebbe la funzione degli admin

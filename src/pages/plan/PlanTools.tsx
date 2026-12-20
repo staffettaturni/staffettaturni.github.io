@@ -157,8 +157,8 @@ export function ProposeSheet({ open, onClose, ctx, current, onApply }: {
     setBusy(true); setRes(null);
     setTimeout(() => {
       const fixed = mode === "vuote" ? current.filter((a) => ids.has(a.person_id)) : [];
-      const tries = Math.max(3, Math.round(8 * 7 / Math.max(7, ctx.days.length)));
-      const r = propose(ctx, fixed, tries, Date.now() % 100000);
+      const tries = Math.max(4, Math.round(12 * 7 / Math.max(7, ctx.days.length)));
+      const r = propose(ctx, fixed, tries);
       setRes({ list: r.assignments, issues: check(ctx, r.assignments), uncovered: r.uncovered.reduce((n, u) => n + u.missing, 0), splits: r.splits });
       setBusy(false);
     }, 30);
@@ -188,13 +188,13 @@ export function ProposeSheet({ open, onClose, ctx, current, onApply }: {
 
   return (
     <Sheet open={open} onClose={() => { setRes(null); onClose(); }} title="Proponi i turni" wide
-      footer={res ? <><button className="btn" onClick={() => setRes(null)}>Scarta</button><button className="btn btn-primary" onClick={apply}>Usa questa proposta</button></>
+      footer={res ? <><button className="btn" onClick={() => setRes(null)}>Non usarla</button><button className="btn btn-primary" onClick={apply}>Usa questa proposta</button></>
         : <><button className="btn" onClick={onClose}>Annulla</button><button className="btn btn-primary" disabled={busy || noRules || ctx.people.length === 0} onClick={run}>{busy ? "Sto preparando…" : "Prepara la proposta"}</button></>}>
       {noRules ? (
         <Empty>Per proporre i turni serve sapere quante persone vuole ogni servizio: impostalo nella scheda Servizi del team.</Empty>
       ) : !res ? (
         <>
-          <p className="mb-3 text-sm muted">Riempio il piano seguendo le regole del team, le schede delle persone e le esigenze inserite. Poi puoi ritoccare tutto a mano: niente è pubblicato finché non premi Pubblica.</p>
+          <p className="mb-3 text-sm muted">Riempio il piano seguendo le regole del team, le schede delle persone e le esigenze inserite. Provo migliaia di combinazioni e ti mostro la migliore che trovo: prima la copertura, poi il riposo prima e dopo l'off, poi meno spezzati e divisi in modo uguale. Con gli stessi dati la proposta è sempre la stessa: per averne una diversa cambia le esigenze o le regole. Poi puoi ritoccare tutto a mano; niente è pubblicato finché non premi Pubblica.</p>
           <div className="space-y-2">
             {([["vuote", "Tieni i turni già messi e riempi il resto"], ["tutto", "Rifai tutto il piano da capo"]] as const).map(([v, l]) => (
               <label key={v} className={clsx("flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2.5 text-sm", mode === v ? "border-ink" : "border-line")}>

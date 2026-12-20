@@ -75,6 +75,7 @@ export interface ShiftType {
   min_staff?: number | null;    // persone minime
   active_from?: string | null;  // aperto dal
   active_to?: string | null;    // aperto fino al
+  closed_weekdays?: number[];   // giorni di chiusura settimanale (1 = lunedì … 7 = domenica)
 }
 
 export interface Service {

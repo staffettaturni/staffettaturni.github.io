@@ -94,4 +94,22 @@ describe("proposta per le hostess", () => {
     const counts = ctx.people.map((p) => per.get(p.id) ?? 0);
     expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
   });
+
+  it("nei giorni di chiusura settimanale non mette nessuno", () => {
+    const chiuso = { ...ED, closed_weekdays: [1] }; // El Dorado chiuso il lunedì
+    const slots = [...SLOTS.filter((x) => x.id !== ED.id), chiuso];
+    const ctx = { days: WEEK, people: people(9), slots, requests: [], rules: R };
+    const res = propose(ctx, []);
+    expect(res.assignments.filter((a) => a.shift_type_id === ED.id && a.day === "2027-01-04")).toEqual([]);
+    expect(res.assignments.filter((a) => a.shift_type_id === ED.id).length).toBeGreaterThanOrEqual(6);
+    expect(check(ctx, res.assignments).filter((i) => i.level === "errore")).toEqual([]);
+  });
+
+  it("con gli stessi dati la proposta è sempre la stessa, senza avvisi se le persone bastano", () => {
+    const ctx = { days: WEEK, people: people(10), slots: SLOTS, requests: [], rules: R };
+    const a = propose(ctx, []), b = propose(ctx, []);
+    expect(b.assignments).toEqual(a.assignments);
+    expect(a.splits).toBe(0);
+    expect(check(ctx, a.assignments)).toEqual([]);
+  });
 });

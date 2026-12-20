@@ -168,6 +168,7 @@ export async function saveShiftType(t: Partial<ShiftType> & { team_id: string })
     start_time2: t.start_time2 || null, end_time2: t.end_time2 || null,
     service_id: t.service_id || null, min_staff: t.min_staff ?? null,
     active_from: t.active_from || null, active_to: t.active_to || null,
+    closed_weekdays: t.closed_weekdays ?? [],
   };
   if (t.id) check(await supabase.from("shift_types").update(row).eq("id", t.id));
   else check(await supabase.from("shift_types").insert({ ...row, team_id: t.team_id }));
