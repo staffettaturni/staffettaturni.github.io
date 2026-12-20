@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import type { Service, Team } from "@/types";
 import { listServices, removeService, saveService } from "@/data/api";
 import { Confirm, Empty, ErrorText, Field, Loading, Sheet } from "@/components/ui";
@@ -20,13 +19,13 @@ export default function ServicesTab({ team }: { team: Team }) {
     <div>
       <div className="mb-3 flex items-center justify-between gap-3">
         <p className="text-sm muted">Facoltativi: locali, reparti o postazioni da coprire (es. Ristorante 1, Sala, Cucina).</p>
-        <button className="btn btn-primary shrink-0" onClick={() => setEdit({ name: "", sort_order: list.length + 1 })}><Plus size={16} /> Aggiungi</button>
+        <button className="btn btn-primary shrink-0" onClick={() => setEdit({ name: "", sort_order: list.length + 1 })}>Aggiungi</button>
       </div>
       <ErrorText error={services.error} />
       {list.length === 0 ? <Empty>Nessun servizio: i turni valgono per tutto il team.</Empty> : (
-        <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+        <ul className="list">
           {list.map((s) => (
-            <li key={s.id}><button className="w-full px-3 py-3 text-left font-medium hover:bg-zinc-50 dark:hover:bg-zinc-900" onClick={() => setEdit(s)}>{s.name}</button></li>
+            <li key={s.id}><button className="w-full px-3 py-3 text-left font-medium hover:bg-ink/[0.04]" onClick={() => setEdit(s)}>{s.name}</button></li>
           ))}
         </ul>
       )}

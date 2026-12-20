@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { CalendarPlus } from "lucide-react";
 import type { Snapshot } from "@/types";
 import { dayLong, dayShort, eachDay, todayRome } from "@/lib/dates";
 import { buildIcs } from "@/lib/ics";
@@ -47,7 +46,7 @@ export function PublishedView({ snap, previous, me }: { snap: Snapshot; previous
           </select>
         </div>
         {personObj && (
-          <button className="btn" onClick={ics}><CalendarPlus size={16} /> Aggiungi al calendario</button>
+          <button className="btn" onClick={ics}>Aggiungi al calendario</button>
         )}
       </div>
 
@@ -64,12 +63,12 @@ export function PublishedView({ snap, previous, me }: { snap: Snapshot; previous
               {formatHours(tot[personObj.id].hours)} ore · {tot[personObj.id].nights} notti nel periodo
             </p>
           )}
-          <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+          <ul className="list">
             {days.map((d) => {
               const a = mine.find((x) => x.day === d);
               const st = a && types.get(a.shift_type_id);
               return (
-                <li key={d} className={`flex items-center gap-3 px-3 py-2 ${d === today ? "bg-blue-50/60 dark:bg-blue-950/30" : ""} ${changed?.has(`${personObj.id}|${d}`) ? "border-l-2 border-l-amber-400" : ""}`}>
+                <li key={d} className={`flex items-center gap-3 px-3 py-2 ${d === today ? "row-hl" : ""} ${changed?.has(`${personObj.id}|${d}`) ? "border-l-[3px] border-l-signal" : ""}`}>
                   <span className="w-24 shrink-0 text-sm capitalize">{dayLong(d).split(" ").slice(0, 2).join(" ")}</span>
                   {st ? (
                     <>
@@ -94,7 +93,7 @@ export function PublishedView({ snap, previous, me }: { snap: Snapshot; previous
           <div className="mb-3 flex gap-1 overflow-x-auto pb-1">
             {days.map((d) => (
               <button key={d} onClick={() => setDay(d)}
-                className={`shrink-0 rounded-md border px-2.5 py-1 text-xs tnum ${d === day ? "border-accent bg-accent text-white dark:border-blue-600 dark:bg-blue-600" : "border-zinc-200 dark:border-zinc-800"}`}>
+                className={`pick shrink-0 px-2.5 py-1 text-xs mono ${d === day ? "pick-on" : ""}`}>
                 {dayShort(d)}
               </button>
             ))}
@@ -111,7 +110,7 @@ export function PublishedView({ snap, previous, me }: { snap: Snapshot; previous
       )}
 
       {changed && changed.size > 0 && (
-        <p className="mt-3 text-xs muted"><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-amber-400 align-middle" /> cambiato rispetto alla versione {snap.plan.version - 1}</p>
+        <p className="mt-3 text-xs muted"><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-signal align-middle" /> cambiato rispetto alla versione {snap.plan.version - 1}</p>
       )}
       <Legend snap={snap} />
     </div>

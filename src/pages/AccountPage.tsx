@@ -14,7 +14,7 @@ export default function AccountPage() {
       <p className="mt-2 text-sm">Accesso con <strong>{session?.user.email}</strong></p>
       <button className="btn mt-4" onClick={() => auth.signOut()}>Esci</button>
 
-      <section className="mt-10 border-t border-zinc-200 pt-6 dark:border-zinc-800">
+      <section className="mt-10 border-t border-line pt-6">
         <h2 className="h2">Cancella l'account</h2>
         <p className="mt-1 text-sm muted">
           L'account e la tua mail vengono cancellati. I turni già fatti restano nei piani del team, con il tuo nome sostituito da «Ex membro».

@@ -14,6 +14,7 @@ function check<T>(res: { data: T; error: { message: string } | null }): T {
 }
 
 function traduci(msg: string): string {
+  if (/signups not allowed|user not found/i.test(msg)) return "Questa mail non ha un account. L'accesso è su invito.";
   if (/rate limit/i.test(msg)) return "Troppe richieste ravvicinate: riprova tra qualche minuto.";
   if (/token has expired or is invalid|otp/i.test(msg)) return "Codice non valido o scaduto.";
   if (/assignments_cella_unica/.test(msg)) return "Quella casella è già occupata: ricarica la pagina.";
@@ -32,7 +33,7 @@ export const auth = {
   },
   async sendCode(email: string) {
     const emailRedirectTo = `${location.origin}${location.pathname}`;
-    const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo } });
+    const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo } });
     if (error) throw new Error(traduci(error.message));
   },
   async verifyCode(email: string, token: string) {

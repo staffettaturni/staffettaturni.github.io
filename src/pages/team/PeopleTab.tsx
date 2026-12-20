@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, UserCheck } from "lucide-react";
 import type { Person, Team } from "@/types";
 import { linkMeToPerson, listPeople, removePerson, savePerson } from "@/data/api";
 import { useSession } from "@/session";
@@ -24,11 +23,11 @@ export default function PeopleTab({ team }: { team: Team }) {
     <div>
       <div className="mb-3 flex items-center justify-between">
         <p className="text-sm muted">{list.length} persone</p>
-        <button className="btn btn-primary" onClick={() => setEdit({ first_name: "", sort_order: list.length })}><Plus size={16} /> Aggiungi</button>
+        <button className="btn btn-primary" onClick={() => setEdit({ first_name: "", sort_order: list.length })}>Aggiungi</button>
       </div>
       <ErrorText error={people.error ?? me.error} />
       {list.length === 0 ? <Empty>Aggiungi le persone del team. Basta il nome: account e contatti sono facoltativi.</Empty> : (
-        <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+        <ul className="list">
           {list.map((p) => (
             <li key={p.id} className="flex items-center gap-3 px-3 py-2.5">
               <button className="min-w-0 flex-1 text-left" onClick={() => setEdit(p)}>
@@ -38,7 +37,7 @@ export default function PeopleTab({ team }: { team: Team }) {
                 </span>
               </button>
               {!p.user_id && !list.some((x) => x.user_id === session?.user.id) && (
-                <button className="btn btn-ghost text-xs" onClick={() => me.mutate(p.id)} title="Collega questa persona al tuo account"><UserCheck size={16} /> Sono io</button>
+                <button className="btn btn-ghost text-xs" onClick={() => me.mutate(p.id)} title="Collega questa persona al tuo account">Sono io</button>
               )}
             </li>
           ))}

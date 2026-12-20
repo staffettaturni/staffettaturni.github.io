@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { createTeam, latestVersions, listTeams } from "@/data/api";
 import { addDays, dayLong, todayRome } from "@/lib/dates";
 import { timeLabel } from "@/lib/shifts";
@@ -59,7 +59,7 @@ export default function HomePage() {
         ) : versions.isLoading ? <Loading /> : upcoming.length === 0 ? (
           <Empty>Nessun turno pubblicato nei prossimi 14 giorni.</Empty>
         ) : (
-          <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+          <ul className="list">
             {upcoming.map((u, i) => (
               <li key={i} className="flex items-center gap-3 px-3 py-2.5">
                 <ShiftChip code={u.code} color={u.color} />
@@ -77,16 +77,16 @@ export default function HomePage() {
       <section>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="h1">Team</h2>
-          <button className="btn btn-primary" onClick={() => setOpen(true)}><Plus size={16} /> Nuovo team</button>
+          <button className="btn btn-primary" onClick={() => setOpen(true)}>Nuovo team</button>
         </div>
         <ErrorText error={teams.error} />
         {(teams.data ?? []).length === 0 ? (
           <Empty>Nessun team. Creane uno per organizzare i turni, oppure apri l'invito che ti ha mandato il tuo planner.</Empty>
         ) : (
-          <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+          <ul className="list">
             {teams.data!.map((t) => (
               <li key={t.id}>
-                <Link to={`/team/${t.id}`} className="flex items-center justify-between px-3 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-900">
+                <Link to={`/team/${t.id}`} className="flex items-center justify-between px-3 py-3 hover:bg-ink/[0.04]">
                   <span className="font-medium">{t.name}</span>
                   <span className="flex items-center gap-2 text-xs muted">{t.role === "planner" ? "Planner" : "Membro"} <ChevronRight size={16} /></span>
                 </Link>
@@ -103,8 +103,8 @@ export default function HomePage() {
         <span className="label">Come lavora</span>
         <div className="space-y-2">
           {PRESETS.map((p) => (
-            <label key={p.value} className={`flex cursor-pointer gap-3 rounded-md border px-3 py-2.5 ${preset === p.value ? "border-accent dark:border-blue-500" : "border-zinc-200 dark:border-zinc-800"}`}>
-              <input type="radio" name="preset" className="mt-1 accent-[#1d4ed8]" checked={preset === p.value} onChange={() => setPreset(p.value)} />
+            <label key={p.value} className={`flex cursor-pointer gap-3 rounded-md border px-3 py-2.5 ${preset === p.value ? "border-ink bg-card" : "border-line"}`}>
+              <input type="radio" name="preset" className="mt-1 accent-[rgb(var(--signal))]" checked={preset === p.value} onChange={() => setPreset(p.value)} />
               <span><span className="block text-sm font-medium">{p.label}</span><span className="block text-xs muted">{p.hint}</span></span>
             </label>
           ))}

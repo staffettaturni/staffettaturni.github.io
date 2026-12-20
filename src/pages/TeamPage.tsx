@@ -26,7 +26,7 @@ export default function TeamPage() {
 
   return (
     <div>
-      <Link to="/" className="mb-2 inline-flex items-center gap-1 text-sm muted hover:text-zinc-900 dark:hover:text-zinc-100"><ChevronLeft size={16} /> Team</Link>
+      <Link to="/" className="mb-2 inline-flex items-center gap-1 text-sm muted hover:text-ink"><ChevronLeft size={16} /> Team</Link>
       <h1 className="h1 mb-3">{team.name}</h1>
       <Tabs<Tab> value={current} onChange={setTab} items={planner ? [
         { value: "piani", label: "Piani" },

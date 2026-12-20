@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { Team } from "@/types";
 import { createPlan, listPlans } from "@/data/api";
 import { addDays, dayShort, monthName, monthRange, parseDay, todayRome, weekRange } from "@/lib/dates";
@@ -33,14 +33,14 @@ export default function PlansTab({ team }: { team: Team }) {
   return (
     <div>
       <div className="mb-3 flex justify-end">
-        <button className="btn btn-primary" onClick={() => setOpen(true)}><Plus size={16} /> Nuovo piano</button>
+        <button className="btn btn-primary" onClick={() => setOpen(true)}>Nuovo piano</button>
       </div>
       <ErrorText error={plans.error} />
       {(plans.data ?? []).length === 0 ? <Empty>Nessun piano. Un piano è un periodo (un mese, una settimana) da riempire con i turni.</Empty> : (
-        <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+        <ul className="list">
           {plans.data!.map((p) => (
             <li key={p.id}>
-              <Link to={`/team/${team.id}/piano/${p.id}`} className="flex items-center justify-between gap-3 px-3 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-900">
+              <Link to={`/team/${team.id}/piano/${p.id}`} className="flex items-center justify-between gap-3 px-3 py-3 hover:bg-ink/[0.04]">
                 <span>
                   <span className="block font-medium">{p.name}</span>
                   <span className="block text-xs muted tnum">{dayShort(p.start_date)} - {dayShort(p.end_date)} {parseDay(p.end_date).getUTCFullYear()}</span>
@@ -53,9 +53,9 @@ export default function PlansTab({ team }: { team: Team }) {
       )}
       <Sheet open={open} onClose={() => setOpen(false)} title="Nuovo piano"
         footer={<><button className="btn" onClick={() => setOpen(false)}>Annulla</button><button className="btn btn-primary" disabled={create.isPending} onClick={() => create.mutate()}>Crea</button></>}>
-        <div className="mb-3 grid grid-cols-3 gap-1 rounded-md border border-zinc-200 p-1 dark:border-zinc-800">
+        <div className="mb-3 grid grid-cols-3 gap-1 rounded-md border border-line p-1">
           {(["mese", "settimana", "libero"] as const).map((k) => (
-            <button key={k} onClick={() => setKind(k)} className={`rounded px-2 py-1.5 text-sm capitalize ${kind === k ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : ""}`}>{k}</button>
+            <button key={k} onClick={() => setKind(k)} className={`rounded px-2 py-1.5 text-sm capitalize ${kind === k ? "bg-ink text-paper" : ""}`}>{k}</button>
           ))}
         </div>
         <Field label={kind === "libero" ? "Dal" : kind === "mese" ? "Un giorno del mese" : "Un giorno della settimana"}>

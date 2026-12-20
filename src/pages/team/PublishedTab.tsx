@@ -20,7 +20,7 @@ export default function PublishedTab({ team }: { team: Team }) {
     const v = mine[0];
     return (
       <div>
-        <button className="mb-3 inline-flex items-center gap-1 text-sm muted hover:text-zinc-900 dark:hover:text-zinc-100" onClick={() => setPlanId(null)}><ChevronLeft size={16} /> Piani pubblicati</button>
+        <button className="mb-3 inline-flex items-center gap-1 text-sm muted hover:text-ink" onClick={() => setPlanId(null)}><ChevronLeft size={16} /> Piani pubblicati</button>
         <h2 className="text-lg font-semibold">{v.snapshot.plan.name}</h2>
         <p className="mb-4 text-xs muted">Versione {v.version}, pubblicata il {new Date(v.published_at).toLocaleString("it-IT", { dateStyle: "medium", timeStyle: "short" })}</p>
         <PublishedView snap={v.snapshot} previous={mine[1]?.snapshot} me={team.person_id} />
@@ -31,10 +31,10 @@ export default function PublishedTab({ team }: { team: Team }) {
     <div>
       <ErrorText error={versions.error} />
       {latest.length === 0 ? <Empty>Ancora nessun piano pubblicato.</Empty> : (
-        <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+        <ul className="list">
           {latest.map((v) => (
             <li key={v.plan_id}>
-              <button className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left hover:bg-zinc-50 dark:hover:bg-zinc-900" onClick={() => setPlanId(v.plan_id)}>
+              <button className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left hover:bg-ink/[0.04]" onClick={() => setPlanId(v.plan_id)}>
                 <span>
                   <span className="block font-medium">{v.snapshot.plan.name}</span>
                   <span className="block text-xs muted tnum">{dayShort(v.snapshot.plan.start_date)} - {dayShort(v.snapshot.plan.end_date)} {parseDay(v.snapshot.plan.end_date).getUTCFullYear()}</span>

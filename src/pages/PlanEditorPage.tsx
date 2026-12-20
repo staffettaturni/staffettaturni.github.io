@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, Copy, Link2, ListChecks, MoreHorizontal, Repeat, Send, Sigma } from "lucide-react";
+import { ChevronLeft, MoreHorizontal } from "lucide-react";
 import clsx from "clsx";
 import type { Assignment, Plan } from "@/types";
 import {
@@ -93,28 +93,28 @@ export default function PlanEditorPage() {
 
   return (
     <div>
-      <Link to={`/team/${teamId}`} className="mb-2 inline-flex items-center gap-1 text-sm muted hover:text-zinc-900 dark:hover:text-zinc-100"><ChevronLeft size={16} /> Piani</Link>
+      <Link to={`/team/${teamId}`} className="mb-2 inline-flex items-center gap-1 text-sm muted hover:text-ink"><ChevronLeft size={16} /> Piani</Link>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="h1">{p.name}</h1>
           <p className="text-xs muted tnum">
             {dayShort(p.start_date)} - {dayShort(p.end_date)} ·{" "}
             {p.current_version ? `pubblicata la versione ${p.current_version}` : "mai pubblicato"}
-            {p.current_version > 0 && unpublished > 0 && <span className="text-amber-700 dark:text-amber-400"> · {unpublished} {unpublished === 1 ? "casella cambiata" : "caselle cambiate"} da pubblicare</span>}
+            {p.current_version > 0 && unpublished > 0 && <span className="text-signal"> · {unpublished} {unpublished === 1 ? "casella cambiata" : "caselle cambiate"} da pubblicare</span>}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button className={clsx("btn", selecting && "btn-primary")} onClick={() => { setSelecting(!selecting); setSelected(new Set()); }}><ListChecks size={16} /> {selecting ? "Fine selezione" : "Seleziona"}</button>
-          <button className="btn" onClick={() => setPanel("ciclo")}><Repeat size={16} /> Ciclo</button>
-          <button className="btn" onClick={() => setPanel("totali")}><Sigma size={16} /> Totali</button>
-          <button className="btn" onClick={() => setPanel("link")}><Link2 size={16} /> Link</button>
-          <button className="btn btn-primary" onClick={() => setPanel("pubblica")}><Send size={16} /> Pubblica</button>
+          <button className={clsx("btn", selecting && "btn-primary")} onClick={() => { setSelecting(!selecting); setSelected(new Set()); }}>{selecting ? "Fine selezione" : "Seleziona"}</button>
+          <button className="btn" onClick={() => setPanel("ciclo")}>Ciclo</button>
+          <button className="btn" onClick={() => setPanel("totali")}>Totali</button>
+          <button className="btn" onClick={() => setPanel("link")}>Link</button>
+          <button className="btn btn-signal" onClick={() => setPanel("pubblica")}>Pubblica</button>
           <button className="btn btn-ghost w-9 p-0" onClick={() => setPanel("altro")} aria-label="Altro"><MoreHorizontal size={18} /></button>
         </div>
       </div>
 
       {selecting && (
-        <div className="sticky top-12 z-20 mb-3 flex items-center justify-between gap-3 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm dark:border-blue-900 dark:bg-blue-950">
+        <div className="sticky top-12 z-20 mb-3 flex items-center justify-between gap-3 rounded-md border border-ink bg-ink px-3 py-2 text-sm text-paper">
           <span>{selected.size === 0 ? "Tocca le caselle da riempire insieme" : `${selected.size} caselle selezionate`}</span>
           <button className="btn btn-primary h-8" disabled={selected.size === 0} onClick={() => {
             setTarget([...selected].map((k) => { const [person_id, d] = k.split("|"); return { person_id, day: d }; }));
@@ -152,19 +152,19 @@ export default function PlanEditorPage() {
             <div className="flex flex-wrap gap-1.5">
               {[{ id: null, name: "Nessuno" }, ...sv].map((s) => (
                 <button key={s.id ?? "none"} onClick={() => setService(s.id)}
-                  className={clsx("rounded-md border px-2.5 py-1 text-sm", service === s.id ? "border-accent bg-accent text-white dark:border-blue-600 dark:bg-blue-600" : "border-zinc-200 dark:border-zinc-800")}>{s.name}</button>
+                  className={clsx("pick", service === s.id && "pick-on")}>{s.name}</button>
               ))}
             </div>
           </div>
         )}
         <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
           {st.map((t) => (
-            <button key={t.id} onClick={() => applyPick(t.id)} className="flex items-center gap-3 rounded-md border border-zinc-200 px-3 py-2.5 text-left hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900">
+            <button key={t.id} onClick={() => applyPick(t.id)} className="flex items-center gap-3 rounded-md border border-line px-3 py-2.5 text-left hover:bg-ink/[0.04]">
               <ShiftChip code={t.code} color={t.color} />
               <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{t.name}</span><span className="block text-xs muted tnum">{timeLabel(t) || "senza orario"}</span></span>
             </button>
           ))}
-          <button onClick={() => applyPick(null)} className="rounded-md border border-dashed border-zinc-300 px-3 py-2.5 text-left text-sm muted hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900">Svuota</button>
+          <button onClick={() => applyPick(null)} className="rounded-md border border-dashed border-line px-3 py-2.5 text-left text-sm muted hover:bg-ink/[0.04]">Svuota</button>
         </div>
       </Sheet>
 
@@ -188,8 +188,7 @@ function DayPanel({ days, day, setDay, children }: { days: string[]; day: string
     <div>
       <div className="mb-3 flex gap-1 overflow-x-auto pb-1">
         {days.map((d) => (
-          <button key={d} onClick={() => setDay(d)} className={clsx("shrink-0 rounded-md border px-2.5 py-1 text-xs tnum",
-            d === day ? "border-accent bg-accent text-white dark:border-blue-600 dark:bg-blue-600" : "border-zinc-200 dark:border-zinc-800")}>{dayShort(d)}</button>
+          <button key={d} onClick={() => setDay(d)} className={clsx("pick shrink-0 px-2.5 py-1 text-xs mono", d === day && "pick-on")}>{dayShort(d)}</button>
         ))}
       </div>
       <h3 className="mb-2 text-sm font-medium capitalize">{dayLong(day)}</h3>
@@ -232,11 +231,11 @@ function CycleSheet({ open, onClose, plan, people, types, services, onApply }: {
       footer={<><button className="btn" onClick={onClose}>Annulla</button><button className="btn btn-primary" disabled={seq.length === 0 || ids.length === 0} onClick={apply}>Riempi</button></>}>
       <p className="mb-3 text-sm muted">Componi la sequenza che si ripete, per esempio M M P P N N e quattro riposi. Ogni persona parte sfasata rispetto alla precedente.</p>
       <span className="label">Sequenza ({seq.length} giorni)</span>
-      <div className="mb-2 flex min-h-[2.75rem] flex-wrap items-center gap-1 rounded-md border border-zinc-200 p-2 dark:border-zinc-800">
+      <div className="mb-2 flex min-h-[2.75rem] flex-wrap items-center gap-1 rounded-md border border-line p-2">
         {seq.length === 0 && <span className="text-sm muted">Tocca i turni qui sotto</span>}
         {seq.map((id, i) => {
           const t = id ? map.get(id) : null;
-          return t ? <ShiftChip key={i} code={t.code} color={t.color} /> : <span key={i} className="inline-flex h-7 min-w-[2rem] items-center justify-center rounded border border-dashed border-zinc-300 text-xs muted dark:border-zinc-700">–</span>;
+          return t ? <ShiftChip key={i} code={t.code} color={t.color} /> : <span key={i} className="inline-flex h-7 min-w-[2rem] items-center justify-center rounded border border-dashed border-line text-xs muted">–</span>;
         })}
       </div>
       <div className="mb-4 flex flex-wrap gap-1.5">
@@ -303,7 +302,7 @@ function CopySheet({ open, onClose, plan, current, onApply }: { open: boolean; o
 
   return (
     <Sheet open={open} onClose={onClose} title="Copia da un altro piano"
-      footer={<><button className="btn" onClick={onClose}>Annulla</button><button className="btn btn-primary" disabled={!src || busy} onClick={apply}><Copy size={16} /> Copia</button></>}>
+      footer={<><button className="btn" onClick={onClose}>Annulla</button><button className="btn btn-primary" disabled={!src || busy} onClick={apply}>Copia</button></>}>
       <Field label="Piano da copiare" hint="Il primo giorno di quel piano va sul primo giorno di questo, e così via.">
         <select className="input" value={src} onChange={(e) => setSrc(e.target.value)}>
           <option value="">Scegli…</option>
@@ -326,14 +325,14 @@ function TotalsSheet({ open, onClose, people, types, assignments }: {
       <div className="overflow-x-auto">
         <table className="w-full text-sm tnum">
           <thead>
-            <tr className="border-b border-zinc-200 text-left text-xs muted dark:border-zinc-800">
+            <tr className="border-b border-line text-left text-xs muted">
               <th className="py-1.5 pr-3 font-medium">Persona</th><th className="px-2 text-right font-medium">Ore</th><th className="px-2 text-right font-medium">Notti</th>
               {types.map((x) => <th key={x.id} className="px-1 text-center font-medium"><ShiftChip code={x.code} color={x.color} small /></th>)}
             </tr>
           </thead>
           <tbody>
             {people.map((p) => (
-              <tr key={p.id} className="border-b border-zinc-100 dark:border-zinc-900">
+              <tr key={p.id} className="border-b border-line/60">
                 <td className="py-1.5 pr-3">{personName(p)}</td>
                 <td className="px-2 text-right">{formatHours(t[p.id]?.hours ?? 0)}</td>
                 <td className="px-2 text-right">{t[p.id]?.nights ?? 0}</td>
@@ -365,12 +364,12 @@ function LinksSheet({ open, onClose, plan }: { open: boolean; onClose: () => voi
   return (
     <Sheet open={open} onClose={onClose} title="Link di sola lettura">
       <p className="mb-3 text-sm muted">Chi apre il link vede l'ultima versione pubblicata, sceglie il suo nome e aggiunge i turni al calendario. Non serve l'account. Quando ripubblichi, lo stesso link mostra la versione nuova.</p>
-      {!plan.current_version && <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">Il piano non è ancora pubblicato: il link si apre solo dopo la prima pubblicazione.</p>}
-      <button className="btn btn-primary w-full" disabled={create.isPending} onClick={() => create.mutate()}><Link2 size={16} /> Crea e condividi un link</button>
+      {!plan.current_version && <p className="mb-3 note border-signal/40">Il piano non è ancora pubblicato: il link si apre solo dopo la prima pubblicazione.</p>}
+      <button className="btn btn-primary w-full" disabled={create.isPending} onClick={() => create.mutate()}>Crea e condividi un link</button>
       {msg && <p className="mt-2 text-sm">{msg}</p>}
       <ErrorText error={create.error ?? revoke.error} />
       {active.length > 0 && (
-        <ul className="mt-4 divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+        <ul className="mt-4 list">
           {active.map((l) => (
             <li key={l.id} className="flex items-center gap-2 px-3 py-2 text-sm">
               <span className="min-w-0 flex-1 truncate muted">Creato il {new Date(l.created_at).toLocaleDateString("it-IT")}</span>
@@ -406,7 +405,7 @@ function OtherSheet({ open, onClose, plan, onCopy, onSaved, onArchived }: { open
     <Sheet open={open} onClose={onClose} title="Altro">
       <Field label="Nome del piano"><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
       <button className="btn w-full" disabled={!name.trim() || save.isPending} onClick={() => save.mutate()}>Salva il nome</button>
-      <button className="btn mt-2 w-full" onClick={onCopy}><Copy size={16} /> Copia i turni da un altro piano</button>
+      <button className="btn mt-2 w-full" onClick={onCopy}>Copia i turni da un altro piano</button>
       <button className="btn btn-danger mt-6 w-full" onClick={() => setAsk(true)}>Archivia il piano</button>
       <ErrorText error={save.error ?? arch.error} />
       <Confirm open={ask} onClose={() => setAsk(false)} title="Archiviare il piano?" confirmLabel="Archivia" danger

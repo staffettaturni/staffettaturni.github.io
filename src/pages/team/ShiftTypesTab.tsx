@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import type { ShiftType, Team } from "@/types";
 import { listShiftTypes, removeShiftType, saveShiftType } from "@/data/api";
 import { hhmm } from "@/lib/time";
@@ -26,14 +25,14 @@ export default function ShiftTypesTab({ team }: { team: Team }) {
   return (
     <div>
       <div className="mb-3 flex justify-end">
-        <button className="btn btn-primary" onClick={() => setEdit({ ...blank, sort_order: list.length + 1 })}><Plus size={16} /> Nuovo turno</button>
+        <button className="btn btn-primary" onClick={() => setEdit({ ...blank, sort_order: list.length + 1 })}>Nuovo turno</button>
       </div>
       <ErrorText error={types.error} />
       {list.length === 0 ? <Empty>Nessun turno.</Empty> : (
-        <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+        <ul className="list">
           {list.map((t) => (
             <li key={t.id}>
-              <button className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-zinc-50 dark:hover:bg-zinc-900" onClick={() => setEdit(t)}>
+              <button className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-ink/[0.04]" onClick={() => setEdit(t)}>
                 <ShiftChip code={t.code} color={t.color} />
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium">{t.name}</span>
@@ -59,7 +58,7 @@ export default function ShiftTypesTab({ team }: { team: Team }) {
           <div className="mb-3 flex flex-wrap gap-2">
             {COLORS.map((c) => (
               <button key={c} type="button" onClick={() => setEdit({ ...edit, color: c })} aria-label={c}
-                className={`h-7 w-7 rounded-md border-2 ${edit.color === c ? "border-zinc-900 dark:border-zinc-100" : "border-transparent"}`} style={{ backgroundColor: c }} />
+                className={`h-7 w-7 rounded-md border-2 ${edit.color === c ? "border-ink" : "border-transparent"}`} style={{ backgroundColor: c }} />
             ))}
           </div>
           <label className="mb-3 flex items-center gap-2 text-sm">

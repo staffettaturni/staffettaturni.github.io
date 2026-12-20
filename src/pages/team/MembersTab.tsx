@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link2, Plus } from "lucide-react";
 import type { Team } from "@/types";
 import { createInvite, listInvites, listMemberships, listPeople, removeMembership, revokeInvite, setMembershipRole } from "@/data/api";
 import { useSession } from "@/session";
@@ -42,14 +41,14 @@ export default function MembersTab({ team }: { team: Team }) {
   return (
     <div className="space-y-6">
       <p className="text-sm muted">Chi ha un account vede i piani pubblicati e i propri turni. Per inviare il piano a tutti, anche senza account, basta il link di sola lettura del piano.</p>
-      {msg && <p className="rounded-md border border-zinc-200 px-3 py-2 text-sm break-all dark:border-zinc-800">{msg}</p>}
+      {msg && <p className="rounded-md border border-line px-3 py-2 text-sm break-all">{msg}</p>}
       <ErrorText error={members.error ?? invites.error ?? invite.error ?? setRoleM.error} />
       <section>
         <div className="mb-2 flex items-center justify-between">
           <h2 className="h2">Account nel team</h2>
-          <button className="btn btn-primary" onClick={() => setOpen(true)}><Plus size={16} /> Invita</button>
+          <button className="btn btn-primary" onClick={() => setOpen(true)}>Invita</button>
         </div>
-        <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+        <ul className="list">
           {(members.data ?? []).map((m) => (
             <li key={m.id} className="flex items-center gap-3 px-3 py-2.5">
               <span className="min-w-0 flex-1 truncate text-sm">
@@ -69,11 +68,11 @@ export default function MembersTab({ team }: { team: Team }) {
       {openInvites.length > 0 && (
         <section>
           <h2 className="h2 mb-2">Inviti in attesa</h2>
-          <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+          <ul className="list">
             {openInvites.map((i) => (
               <li key={i.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
                 <span className="min-w-0 flex-1 truncate">{i.person_id ? names.get(i.person_id) : "Invito generico"} · {i.role === "planner" ? "planner" : "membro"} <span className="muted">· scade il {dayShort(i.expires_at.slice(0, 10))}</span></span>
-                <button className="btn btn-ghost h-8 text-xs" onClick={() => shareOrCopy(`Invito a ${team.name}`, appUrl(`/invito/${i.token}`)).then((r) => setMsg(r === "copied" ? "Link d'invito copiato." : ""))}><Link2 size={14} /> Link</button>
+                <button className="btn btn-ghost h-8 text-xs" onClick={() => shareOrCopy(`Invito a ${team.name}`, appUrl(`/invito/${i.token}`)).then((r) => setMsg(r === "copied" ? "Link d'invito copiato." : ""))}>Link</button>
                 <button className="btn btn-ghost h-8 text-xs" onClick={() => revoke.mutate(i.id)}>Annulla</button>
               </li>
             ))}

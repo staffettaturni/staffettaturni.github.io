@@ -37,26 +37,26 @@ export function PlanGrid({ days, people, shiftTypes, services, assignments, onCe
   }, [assignments, timed, services]);
 
   const dayHead = (d: string) => (
-    <th key={d} scope="col" className={clsx("min-w-[2.6rem] border-b border-l border-zinc-200 px-0.5 py-1 text-center font-normal dark:border-zinc-800",
-      isWeekend(d) && "bg-zinc-50 dark:bg-zinc-900/60", d === today && "text-accent dark:text-blue-400")}>
-      <div className="text-[10px] uppercase muted">{weekdayShort(d).slice(0, 2)}</div>
-      <div className={clsx("tnum text-xs", d === today && "font-bold")}>{parseDay(d).getUTCDate()}</div>
+    <th key={d} scope="col" className={clsx("min-w-[2.6rem] border-b border-l border-line px-0.5 py-1 text-center font-normal",
+      isWeekend(d) && "bg-ink/[0.035]", d === today && "text-signal shadow-[inset_0_3px_0_rgb(var(--signal))]")}>
+      <div className="text-[10px] uppercase tracking-wide muted">{weekdayShort(d).slice(0, 2)}</div>
+      <div className={clsx("mono text-[13px]", d === today && "font-semibold")}>{parseDay(d).getUTCDate()}</div>
     </th>
   );
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+    <div className="overflow-x-auto rounded-lg border border-line">
       <table className="w-max min-w-full border-separate border-spacing-0 text-sm">
         <thead>
           <tr>
-            <th scope="col" className="sticky left-0 z-10 min-w-[7.5rem] border-b border-zinc-200 bg-white px-2 py-1 text-left text-xs font-medium muted dark:border-zinc-800 dark:bg-[#0b0d10]">Persona</th>
+            <th scope="col" className="sticky left-0 z-10 min-w-[7.5rem] border-b border-line bg-paper px-2 py-1 text-left text-xs font-medium muted">Persona</th>
             {days.map(dayHead)}
           </tr>
         </thead>
         <tbody>
           {people.map((p) => (
-            <tr key={p.id} className={clsx(highlightPerson === p.id && "bg-blue-50/60 dark:bg-blue-950/30")}>
-              <th scope="row" className={clsx("sticky left-0 z-10 max-w-[9rem] truncate border-b border-zinc-200 bg-white px-2 py-1 text-left text-sm font-normal dark:border-zinc-800 dark:bg-[#0b0d10]",
+            <tr key={p.id} className={clsx(highlightPerson === p.id && "row-hl")}>
+              <th scope="row" className={clsx("sticky left-0 z-10 max-w-[9rem] truncate border-b border-line bg-paper px-2 py-1 text-left text-sm font-normal",
                 highlightPerson === p.id && "font-semibold")}>
                 {onPersonClick ? <button className="truncate text-left hover:underline" onClick={() => onPersonClick(p.id)}>{personName(p)}</button> : personName(p)}
               </th>
@@ -67,17 +67,17 @@ export function PlanGrid({ days, people, shiftTypes, services, assignments, onCe
                 const s = a?.service_id ? svc.get(a.service_id) : undefined;
                 const content = st ? (
                   <span className="flex flex-col items-center leading-none">
-                    <ShiftChip code={st.code} color={st.color} />
+                    <ShiftChip code={st.code} color={st.color} wide />
                     {s && <span className="mt-0.5 max-w-[2.4rem] truncate text-[9px] muted">{s.name}</span>}
                   </span>
                 ) : null;
                 return (
-                  <td key={d} className={clsx("h-11 border-b border-l border-zinc-200 p-0 text-center dark:border-zinc-800",
-                    isWeekend(d) && "bg-zinc-50 dark:bg-zinc-900/60",
-                    selected?.has(k) && "!bg-blue-100 dark:!bg-blue-900/50",
-                    changed?.has(k) && "outline outline-2 -outline-offset-2 outline-amber-400")}>
+                  <td key={d} className={clsx("h-12 border-b border-l border-line p-0 text-center",
+                    isWeekend(d) && "bg-ink/[0.035]",
+                    selected?.has(k) && "cell-sel",
+                    changed?.has(k) && "cell-changed")}>
                     {onCellClick ? (
-                      <button className="flex h-full w-full items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                      <button className="flex h-full w-full items-center justify-center hover:bg-ink/[0.05]"
                         onClick={() => onCellClick(p.id, d)} aria-label={`${personName(p)}, ${dayLong(d)}: ${st ? st.name : "vuoto"}`}>
                         {content}
                       </button>
@@ -90,27 +90,27 @@ export function PlanGrid({ days, people, shiftTypes, services, assignments, onCe
           {showCoverage && timed.length > 0 && (
             <>
               <tr>
-                <td colSpan={days.length + 1} className="sticky left-0 bg-zinc-50 px-2 pb-1 pt-3 text-xs font-medium muted dark:bg-zinc-900/60">Persone per turno</td>
+                <td colSpan={days.length + 1} className="sticky left-0 bg-ink/[0.035] px-2 pb-1 pt-3 text-xs font-medium muted">Persone per turno</td>
               </tr>
               {timed.map((t) => (
                 <tr key={t.id}>
-                  <th scope="row" className="sticky left-0 z-10 border-b border-zinc-200 bg-white px-2 py-1 text-left font-normal dark:border-zinc-800 dark:bg-[#0b0d10]">
+                  <th scope="row" className="sticky left-0 z-10 border-b border-line bg-paper px-2 py-1 text-left font-normal">
                     <span className="flex items-center gap-1.5"><ShiftChip code={t.code} color={t.color} small /> <span className="truncate text-xs muted">{t.name}</span></span>
                   </th>
                   {days.map((d) => {
                     const n = cov[d]?.[t.id] ?? 0;
-                    return <td key={d} className={clsx("border-b border-l border-zinc-200 text-center text-xs tnum dark:border-zinc-800", n === 0 ? "text-zinc-300 dark:text-zinc-700" : "")}>{n}</td>;
+                    return <td key={d} className={clsx("border-b border-l border-line text-center text-xs tnum", n === 0 ? "text-ink/20" : "")}>{n}</td>;
                   })}
                 </tr>
               ))}
               {usedSvcPairs.map(({ t, s }) => (
                 <tr key={`${t.id}|${s.id}`}>
-                  <th scope="row" className="sticky left-0 z-10 border-b border-zinc-200 bg-white px-2 py-1 text-left font-normal dark:border-zinc-800 dark:bg-[#0b0d10]">
+                  <th scope="row" className="sticky left-0 z-10 border-b border-line bg-paper px-2 py-1 text-left font-normal">
                     <span className="flex items-center gap-1.5"><ShiftChip code={t.code} color={t.color} small /> <span className="truncate text-xs muted">{s.name}</span></span>
                   </th>
                   {days.map((d) => {
                     const n = covSvc[d]?.[`${t.id}|${s.id}`] ?? 0;
-                    return <td key={d} className={clsx("border-b border-l border-zinc-200 text-center text-xs tnum dark:border-zinc-800", n === 0 ? "text-zinc-300 dark:text-zinc-700" : "")}>{n}</td>;
+                    return <td key={d} className={clsx("border-b border-l border-line text-center text-xs tnum", n === 0 ? "text-ink/20" : "")}>{n}</td>;
                   })}
                 </tr>
               ))}

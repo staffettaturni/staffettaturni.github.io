@@ -8,39 +8,38 @@ export default function LoginPage() {
   const { session } = useSession();
   const [params] = useSearchParams();
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [step, setStep] = useState<"email" | "code">("email");
+  const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
   if (session) return <Navigate to={params.get("dopo") || "/"} replace />;
 
-  async function run(fn: () => Promise<void>) {
+  async function send() {
     setBusy(true); setError(null);
-    try { await fn(); } catch (e) { setError(e); } finally { setBusy(false); }
+    try { await auth.sendCode(email.trim()); setSent(true); } catch (e) { setError(e); } finally { setBusy(false); }
   }
 
   return (
-    <div className="mx-auto mt-8 max-w-sm">
-      <h1 className="h1">Accedi</h1>
-      <p className="mt-1 text-sm muted">Ti mandiamo un codice via mail. Niente password.</p>
-      {step === "email" ? (
-        <form className="mt-6" onSubmit={(e) => { e.preventDefault(); run(async () => { await auth.sendCode(email.trim()); setStep("code"); }); }}>
-          <label className="label" htmlFor="email">Mail</label>
+    <div className="mx-auto mt-6 max-w-sm sm:mt-14">
+      <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-[-0.03em]">I turni del team,<br />passati di mano in mano.</h1>
+      {!sent ? (
+        <form className="mt-8" onSubmit={(e) => { e.preventDefault(); send(); }}>
+          <label className="label" htmlFor="email">La tua mail</label>
           <input id="email" className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           <ErrorText error={error} />
-          <button className="btn btn-primary mt-4 w-full" disabled={busy}>{busy ? "Invio…" : "Mandami il codice"}</button>
+          <button className="btn btn-primary mt-4 h-11 w-full" disabled={busy}>{busy ? "Invio…" : "Entra"}</button>
+          <p className="mt-4 text-sm muted">L'accesso è su invito: entra solo chi ha già un account.</p>
         </form>
       ) : (
-        <form className="mt-6" onSubmit={(e) => { e.preventDefault(); run(() => auth.verifyCode(email.trim(), code.trim())); }}>
-          <p className="mb-3 text-sm">Mail inviata a <strong>{email}</strong>. Apri il link nella mail oppure scrivi qui il codice.</p>
-          <label className="label" htmlFor="code">Codice</label>
-          <input id="code" className="input tnum text-center text-lg tracking-[0.3em]" inputMode="numeric" autoComplete="one-time-code"
-            pattern="[0-9]{6,8}" required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+        <div className="mt-8">
+          <div className="card px-4 py-4">
+            <p className="text-sm muted">In attesa della conferma</p>
+            <p className="mt-1 text-[15px]">Ti abbiamo scritto a <strong>{email}</strong>. Apri la mail e premi il link di conferma: entrerai da qui.</p>
+          </div>
+          <button className="btn mt-3 w-full" disabled={busy} onClick={send}>Rimanda la mail</button>
+          <button className="btn btn-ghost mt-1 w-full" onClick={() => { setSent(false); setError(null); }}>Usa un'altra mail</button>
           <ErrorText error={error} />
-          <button className="btn btn-primary mt-4 w-full" disabled={busy}>{busy ? "Verifica…" : "Entra"}</button>
-          <button type="button" className="btn btn-ghost mt-2 w-full" onClick={() => { setStep("email"); setCode(""); setError(null); }}>Cambia mail</button>
-        </form>
+        </div>
       )}
     </div>
   );
