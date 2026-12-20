@@ -1,0 +1,16 @@
+# Decisioni
+
+- **D-1 Sito + Supabase, non dati sul dispositivo.** I dati di turni e persone stanno su Supabase (Postgres, regione UE Francoforte). Il Play Store viene dopo con lo stesso codice.
+- **D-2 I dati non si cancellano mai.** Ogni tabella ha `deleted_at`; il trigger `no_delete` blocca ogni `DELETE` fisico, anche dell'amministratore; nessun permesso `DELETE` agli utenti. Le versioni pubblicate (`plan_versions`) non si modificano; il registro `audit_log` accetta solo inserimenti.
+- **D-3 Unica eccezione: la cancellazione dell'account** (GDPR e regole degli store). `delete_my_account()` anonimizza la persona («Ex membro» più quattro caratteri dell'id), anche nelle versioni pubblicate, e cancella l'utente di Auth. I turni restano.
+- **D-4 Accesso con codice via mail**, senza password. Il codice funziona anche con il sito installato su iPhone, dove il link magico si apre in Safari e non nell'app. Finché la mail è quella standard di Supabase arriva un link: il sito accetta anche quello.
+- **D-5 Una casella per persona e giorno in un piano.** La reperibilità si fa con un piano a parte, come in uso nei team che l'hanno chiesta.
+- **D-6 Nessun vincolo sulla copertura nella v1.** Il planner vede solo quante persone ci sono per turno (e per servizio); i limiti li valuta a occhio. I vincoli facoltativi si aggiungeranno dopo.
+- **D-7 Bozza e versioni.** Il planner modifica la bozza; «Pubblica» crea una versione immutabile. Membri e link vedono solo l'ultima versione pubblicata, con evidenziate le caselle cambiate rispetto alla precedente.
+- **D-8 Link di sola lettura** con token casuale di 48 caratteri esadecimali, revocabile; si apre con la funzione `get_shared_plan` (`security definer`), senza accesso diretto alle tabelle per gli anonimi. Il link non contiene i contatti delle persone.
+- **D-9 Calendario con file .ics**, non con un abbonamento. UID stabili per persona e giorno: reimportando una versione nuova gli eventi cambiati si aggiornano; quelli tolti vanno cancellati a mano. L'abbonamento che si aggiorna da solo è un'idea per la v2.
+- **D-10 Ore reali.** Gli orari si calcolano nel fuso di Roma: una notte 22-06 dura 7 ore a fine marzo e 9 a fine ottobre.
+- **D-11 Notte** = turno di lavoro che tocca la fascia 00:00-05:00.
+- **D-12 Router con l'hash** (`#/…`): GitHub Pages non gestisce le rotte di un'app a pagina singola.
+- **D-13 Stile sobrio:** grigi neutri, un solo colore d'accento, niente sfumature né decorazioni; tema chiaro e scuro dal sistema.
+- **D-14 Chiave pubblicabile nel sito.** `VITE_SUPABASE_KEY` è la chiave «publishable», pubblica per costruzione: i dati li protegge la RLS. La chiave segreta non entra mai nel repo, nel sito o nella CI.

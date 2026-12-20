@@ -1,0 +1,296 @@
+// Unico punto di accesso ai dati: i componenti non usano Supabase direttamente.
+import type { Session } from "@supabase/supabase-js";
+import { supabase } from "./client";
+import type { Assignment, Person, Plan, PlanVersion, Service, ShiftType, Snapshot, Team } from "@/types";
+
+export type { Session };
+
+// Letto subito, prima che il router riscriva l'indirizzo.
+const initialHash = typeof location !== "undefined" ? location.hash : "";
+
+function check<T>(res: { data: T; error: { message: string } | null }): T {
+  if (res.error) throw new Error(traduci(res.error.message));
+  return res.data;
+}
+
+function traduci(msg: string): string {
+  if (/rate limit/i.test(msg)) return "Troppe richieste ravvicinate: riprova tra qualche minuto.";
+  if (/token has expired or is invalid|otp/i.test(msg)) return "Codice non valido o scaduto.";
+  if (/assignments_cella_unica/.test(msg)) return "Quella casella è già occupata: ricarica la pagina.";
+  return msg;
+}
+
+// ---------- accesso ----------
+
+export const auth = {
+  async session(): Promise<Session | null> {
+    return (await supabase.auth.getSession()).data.session;
+  },
+  onChange(cb: (s: Session | null) => void) {
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => cb(s));
+    return () => data.subscription.unsubscribe();
+  },
+  async sendCode(email: string) {
+    const emailRedirectTo = `${location.origin}${location.pathname}`;
+    const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo } });
+    if (error) throw new Error(traduci(error.message));
+  },
+  async verifyCode(email: string, token: string) {
+    const { error } = await supabase.auth.verifyOtp({ email, token, type: "email" });
+    if (error) throw new Error(traduci(error.message));
+  },
+  /** Accesso dal link nella mail: i token arrivano nel frammento dell'indirizzo. */
+  async fromLinkInUrl(): Promise<boolean> {
+    const h = initialHash.replace(/^#\/?/, "");
+    if (!h.includes("access_token=") && !h.includes("error_description=")) return false;
+    const params = new URLSearchParams(h);
+    if (location.hash === initialHash) history.replaceState(null, "", `${location.pathname}#/`);
+    const access_token = params.get("access_token");
+    const refresh_token = params.get("refresh_token");
+    if (access_token && refresh_token) await supabase.auth.setSession({ access_token, refresh_token });
+    return true;
+  },
+  async signOut() {
+    await supabase.auth.signOut();
+  },
+  async deleteAccount() {
+    check(await supabase.rpc("delete_my_account"));
+    await supabase.auth.signOut({ scope: "local" });
+  },
+};
+
+// ---------- team ----------
+
+export async function listTeams(): Promise<Team[]> {
+  const uid = (await supabase.auth.getUser()).data.user?.id;
+  const rows = check(
+    await supabase
+      .from("team_memberships")
+      .select("role, person_id, teams!inner(id, name, deleted_at)")
+      .eq("user_id", uid ?? "")
+      .is("deleted_at", null),
+  ) as unknown as { role: Team["role"]; person_id: string | null; teams: { id: string; name: string; deleted_at: string | null } }[];
+  return rows
+    .filter((r) => !r.teams.deleted_at)
+    .map((r) => ({ id: r.teams.id, name: r.teams.name, role: r.role, person_id: r.person_id }))
+    .sort((a, b) => a.name.localeCompare(b.name, "it"));
+}
+
+export async function createTeam(name: string, preset: string): Promise<string> {
+  return check(await supabase.rpc("create_team", { p_name: name, p_preset: preset })) as string;
+}
+
+export async function renameTeam(id: string, name: string) {
+  check(await supabase.from("teams").update({ name }).eq("id", id));
+}
+
+export async function archiveTeam(id: string) {
+  check(await supabase.from("teams").update({ deleted_at: new Date().toISOString() }).eq("id", id));
+}
+
+// ---------- persone, turni, servizi ----------
+
+export async function listPeople(teamId: string): Promise<Person[]> {
+  return check(
+    await supabase.from("people").select("id, team_id, first_name, last_name, contact, user_id, sort_order, deleted_at")
+      .eq("team_id", teamId).is("deleted_at", null).order("sort_order").order("first_name"),
+  ) as Person[];
+}
+
+export async function savePerson(p: Partial<Person> & { team_id: string; first_name: string }) {
+  const row = { first_name: p.first_name, last_name: p.last_name || null, contact: p.contact || null, sort_order: p.sort_order ?? 0 };
+  if (p.id) check(await supabase.from("people").update(row).eq("id", p.id));
+  else check(await supabase.from("people").insert({ ...row, team_id: p.team_id }));
+}
+
+export async function removePerson(id: string) {
+  check(await supabase.from("people").update({ deleted_at: new Date().toISOString() }).eq("id", id));
+}
+
+export async function linkMeToPerson(personId: string) {
+  check(await supabase.rpc("link_me_to_person", { p_person: personId }));
+}
+
+export async function listShiftTypes(teamId: string): Promise<ShiftType[]> {
+  return check(
+    await supabase.from("shift_types").select("*").eq("team_id", teamId).is("deleted_at", null).order("sort_order").order("name"),
+  ) as ShiftType[];
+}
+
+export async function saveShiftType(t: Partial<ShiftType> & { team_id: string }) {
+  const row = {
+    name: t.name, code: t.code, color: t.color, counts_as_work: t.counts_as_work, sort_order: t.sort_order ?? 0,
+    start_time: t.start_time || null, end_time: t.end_time || null,
+    start_time2: t.start_time2 || null, end_time2: t.end_time2 || null,
+  };
+  if (t.id) check(await supabase.from("shift_types").update(row).eq("id", t.id));
+  else check(await supabase.from("shift_types").insert({ ...row, team_id: t.team_id }));
+}
+
+export async function removeShiftType(id: string) {
+  check(await supabase.from("shift_types").update({ deleted_at: new Date().toISOString() }).eq("id", id));
+}
+
+export async function listServices(teamId: string): Promise<Service[]> {
+  return check(
+    await supabase.from("services").select("*").eq("team_id", teamId).is("deleted_at", null).order("sort_order").order("name"),
+  ) as Service[];
+}
+
+export async function saveService(s: Partial<Service> & { team_id: string; name: string }) {
+  if (s.id) check(await supabase.from("services").update({ name: s.name, sort_order: s.sort_order ?? 0 }).eq("id", s.id));
+  else check(await supabase.from("services").insert({ team_id: s.team_id, name: s.name, sort_order: s.sort_order ?? 0 }));
+}
+
+export async function removeService(id: string) {
+  check(await supabase.from("services").update({ deleted_at: new Date().toISOString() }).eq("id", id));
+}
+
+// ---------- piani ----------
+
+export async function listPlans(teamId: string): Promise<Plan[]> {
+  return check(
+    await supabase.from("plans").select("*").eq("team_id", teamId).is("deleted_at", null).order("start_date", { ascending: false }),
+  ) as Plan[];
+}
+
+export async function getPlan(id: string): Promise<Plan> {
+  return check(await supabase.from("plans").select("*").eq("id", id).single()) as Plan;
+}
+
+export async function createPlan(p: { team_id: string; name: string; start_date: string; end_date: string }): Promise<string> {
+  return (check(await supabase.from("plans").insert(p).select("id").single()) as { id: string }).id;
+}
+
+export async function updatePlan(id: string, p: { name: string }) {
+  check(await supabase.from("plans").update(p).eq("id", id));
+}
+
+export async function archivePlan(id: string) {
+  check(await supabase.from("plans").update({ deleted_at: new Date().toISOString() }).eq("id", id));
+}
+
+export async function listAssignments(planId: string): Promise<Assignment[]> {
+  const out: Assignment[] = [];
+  for (let from = 0; ; from += 1000) {
+    const page = check(
+      await supabase.from("assignments").select("id, person_id, day, shift_type_id, service_id, note")
+        .eq("plan_id", planId).is("deleted_at", null).order("day").range(from, from + 999),
+    ) as Assignment[];
+    out.push(...page);
+    if (page.length < 1000) return out;
+  }
+}
+
+/**
+ * Scrive un gruppo di caselle: per ognuna la vecchia assegnazione diventa
+ * cancellata (logicamente) e la nuova viene inserita. shift_type_id null = svuota.
+ */
+export async function setCells(
+  plan: Plan,
+  cells: { person_id: string; day: string; shift_type_id: string | null; service_id: string | null }[],
+  current: Assignment[],
+) {
+  if (cells.length === 0) return;
+  const byCell = new Map(current.map((a) => [`${a.person_id}|${a.day}`, a]));
+  const toRemove: string[] = [];
+  const toInsert: object[] = [];
+  for (const c of cells) {
+    const old = byCell.get(`${c.person_id}|${c.day}`);
+    if (old && old.shift_type_id === c.shift_type_id && (old.service_id ?? null) === c.service_id) continue;
+    if (old?.id) toRemove.push(old.id);
+    if (c.shift_type_id) {
+      toInsert.push({ plan_id: plan.id, team_id: plan.team_id, person_id: c.person_id, day: c.day, shift_type_id: c.shift_type_id, service_id: c.service_id });
+    }
+  }
+  const now = new Date().toISOString();
+  for (let i = 0; i < toRemove.length; i += 200) {
+    check(await supabase.from("assignments").update({ deleted_at: now }).in("id", toRemove.slice(i, i + 200)));
+  }
+  for (let i = 0; i < toInsert.length; i += 500) {
+    check(await supabase.from("assignments").insert(toInsert.slice(i, i + 500)));
+  }
+}
+
+export async function publishPlan(planId: string): Promise<number> {
+  return check(await supabase.rpc("publish_plan", { p_plan: planId })) as number;
+}
+
+// ---------- versioni pubblicate ----------
+
+export async function listVersions(teamId: string, planId?: string): Promise<PlanVersion[]> {
+  let q = supabase.from("plan_versions").select("id, plan_id, team_id, version, snapshot, published_at").eq("team_id", teamId);
+  if (planId) q = q.eq("plan_id", planId);
+  return check(await q.order("version", { ascending: false })) as PlanVersion[];
+}
+
+/** Ultima versione di ogni piano nei team indicati. */
+export async function latestVersions(teamIds: string[]): Promise<PlanVersion[]> {
+  if (teamIds.length === 0) return [];
+  const rows = check(
+    await supabase.from("plan_versions").select("id, plan_id, team_id, version, snapshot, published_at")
+      .in("team_id", teamIds).order("version", { ascending: false }),
+  ) as PlanVersion[];
+  const seen = new Set<string>();
+  return rows.filter((r) => (seen.has(r.plan_id) ? false : (seen.add(r.plan_id), true)));
+}
+
+// ---------- link e inviti ----------
+
+export interface ShareLink { id: string; plan_id: string; token: string; created_at: string; revoked_at: string | null }
+
+export async function listShareLinks(planId: string): Promise<ShareLink[]> {
+  return check(
+    await supabase.from("share_links").select("id, plan_id, token, created_at, revoked_at").eq("plan_id", planId).order("created_at", { ascending: false }),
+  ) as ShareLink[];
+}
+
+export async function createShareLink(planId: string): Promise<string> {
+  return check(await supabase.rpc("create_share_link", { p_plan: planId })) as string;
+}
+
+export async function revokeShareLink(id: string) {
+  check(await supabase.rpc("revoke_share_link", { p_link: id }));
+}
+
+export async function getSharedPlan(token: string): Promise<Snapshot | null> {
+  return check(await supabase.rpc("get_shared_plan", { p_token: token })) as Snapshot | null;
+}
+
+export interface Invite { id: string; person_id: string | null; role: string; token: string; created_at: string; expires_at: string; used_at: string | null; revoked_at: string | null }
+
+export async function listInvites(teamId: string): Promise<Invite[]> {
+  return check(
+    await supabase.from("invites").select("id, person_id, role, token, created_at, expires_at, used_at, revoked_at").eq("team_id", teamId).order("created_at", { ascending: false }),
+  ) as Invite[];
+}
+
+export async function createInvite(teamId: string, personId: string | null, role: string): Promise<string> {
+  return check(await supabase.rpc("create_invite", { p_team: teamId, p_person: personId, p_role: role })) as string;
+}
+
+export async function revokeInvite(id: string) {
+  check(await supabase.rpc("revoke_invite", { p_invite: id }));
+}
+
+export async function inviteInfo(token: string): Promise<{ team: string; person: string | null; role: string } | null> {
+  return check(await supabase.rpc("invite_info", { p_token: token })) as { team: string; person: string | null; role: string } | null;
+}
+
+export async function acceptInvite(token: string): Promise<string> {
+  return check(await supabase.rpc("accept_invite", { p_token: token })) as string;
+}
+
+export async function listMemberships(teamId: string): Promise<{ id: string; user_id: string | null; role: string; person_id: string | null }[]> {
+  return check(
+    await supabase.from("team_memberships").select("id, user_id, role, person_id").eq("team_id", teamId).is("deleted_at", null),
+  ) as { id: string; user_id: string | null; role: string; person_id: string | null }[];
+}
+
+export async function setMembershipRole(id: string, role: string) {
+  check(await supabase.from("team_memberships").update({ role }).eq("id", id));
+}
+
+export async function removeMembership(id: string) {
+  check(await supabase.from("team_memberships").update({ deleted_at: new Date().toISOString() }).eq("id", id));
+}
