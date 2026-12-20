@@ -36,7 +36,7 @@ export const auth = {
   },
   async signIn(email: string, password: string) {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
-    if (error) throw new Error(/invalid login credentials/i.test(error.message) ? "Mail o password sbagliate." : /banned/i.test(error.message) ? "Account sospeso." : traduci(error.message));
+    if (error) throw new Error(/invalid login credentials/i.test(error.message) ? "Mail o password sbagliate." : /banned/i.test(error.message) ? "Il tuo accesso è stato disabilitato. Contatta l'amministratore per ulteriori spiegazioni." : traduci(error.message));
   },
   async profile(): Promise<Profile | null> {
     return check(await supabase.rpc("my_profile")) as Profile | null;
@@ -82,6 +82,7 @@ export const auth = {
 export interface AdminMembership { team_id: string; team_name: string; role: "planner" | "member"; person_id: string | null }
 export interface AdminUser {
   memberships: AdminMembership[];
+  max_teams: number; max_people: number;
   user_id: string; email: string; display_name: string; is_superadmin: boolean; can_create_teams: boolean;
   must_change_password: boolean; disabled_at: string | null; last_sign_in_at: string | null; has_mfa: boolean; created_at: string;
 }
@@ -100,6 +101,7 @@ export async function adminCall<T>(action: string, body: Record<string, unknown>
 
 export async function listTeams(): Promise<Team[]> {
   const uid = (await supabase.auth.getUser()).data.user?.id;
+  const me = await auth.profile();
   const rows = check(
     await supabase
       .from("team_memberships")
@@ -107,10 +109,42 @@ export async function listTeams(): Promise<Team[]> {
       .eq("user_id", uid ?? "")
       .is("deleted_at", null),
   ) as unknown as { role: Team["role"]; person_id: string | null; teams: { id: string; name: string; category: Team["category"]; settings: Team["settings"]; deleted_at: string | null } }[];
+  if (me?.is_superadmin) {
+    // l'amministratore vede e gestisce tutti i calendari
+    const all = check(await supabase.from("teams").select("id, name, category, settings, deleted_at").is("deleted_at", null)) as unknown as (typeof rows)[number]["teams"][];
+    for (const t of all) {
+      const mine = rows.find((r) => r.teams.id === t.id);
+      if (mine) mine.role = "planner";
+      else rows.push({ role: "planner", person_id: null, teams: t });
+    }
+  }
   return rows
     .filter((r) => !r.teams.deleted_at)
     .map((r) => ({ id: r.teams.id, name: r.teams.name, role: r.role, person_id: r.person_id, category: r.teams.category, settings: r.teams.settings ?? {} }))
     .sort((a, b) => a.name.localeCompare(b.name, "it"));
+}
+
+// ---------- pagina pubblica ----------
+
+export async function sendContact(email: string, message: string, website: string) {
+  const { error } = await supabase.functions.invoke("contact", { body: { email, message, website } });
+  if (error) {
+    let msg = "Invio non riuscito, riprova.";
+    try { const j = await (error as { context?: Response }).context?.json(); if (j?.error) msg = j.error; } catch { /* niente */ }
+    throw new Error(msg);
+  }
+}
+
+export interface ContactRequest { id: string; email: string; message: string; created_at: string; mailed_at: string | null; handled_at: string | null }
+
+export async function listContactRequests(): Promise<ContactRequest[]> {
+  return check(await supabase.from("contact_requests").select("*").order("created_at", { ascending: false }).limit(200)) as ContactRequest[];
+}
+export async function setRequestHandled(id: string, handled: boolean) {
+  check(await supabase.from("contact_requests").update({ handled_at: handled ? new Date().toISOString() : null }).eq("id", id));
+}
+export async function deleteContactRequest(id: string) {
+  check(await supabase.from("contact_requests").delete().eq("id", id));
 }
 
 export async function createTeam(name: string, preset: string): Promise<string> {

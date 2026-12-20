@@ -74,12 +74,24 @@ async function createAccount(email: string, displayName: string, by: string, fla
   return { user_id: data.user.id, email, password };
 }
 
+// Chiude tutte le sessioni dell'utente (signOut dell'API vuole il suo token, qui non c'è).
+async function kick(userId: string) {
+  const { error } = await admin.rpc("kick_user", { p_user: userId });
+  if (error) throw new Fail(error.message);
+}
+
+const limit = (v: unknown, min: number, max: number) => {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < min || n > max) throw new Fail(`Limite non valido (${min}-${max})`);
+  return n;
+};
+
 async function resetPassword(userId: string) {
   const password = tempPassword();
   const { error } = await admin.auth.admin.updateUserById(userId, { password });
   if (error) throw new Fail(error.message);
   await admin.from("profiles").update({ must_change_password: true }).eq("user_id", userId);
-  await admin.auth.admin.signOut(userId).catch(() => undefined);
+  await kick(userId);
   return { password };
 }
 
@@ -127,7 +139,7 @@ Deno.serve(async (req) => {
           admin.from("profiles").select("*").order("email"),
           admin.auth.admin.listUsers({ perPage: 1000 }),
           admin.from("team_memberships").select("id, team_id, user_id, role, person_id").is("deleted_at", null).not("user_id", "is", null),
-          admin.from("teams").select("id, name").is("deleted_at", null).order("name"),
+          admin.from("teams").select("id, name, owner_id, max_people").is("deleted_at", null).order("name"),
         ]);
         const byId = new Map(au.users.map((u) => [u.id, u]));
         const mfa = new Map<string, boolean>();
@@ -136,8 +148,11 @@ Deno.serve(async (req) => {
           mfa.set(p.user_id, !!data?.factors?.some((f) => f.status === "verified"));
         }));
         const tName = new Map((teams ?? []).map((t) => [t.id, t.name]));
+        const counts = new Map<string, number>();
+        const { data: ppl } = await admin.from("people").select("team_id").is("deleted_at", null);
+        for (const x of ppl ?? []) counts.set(x.team_id, (counts.get(x.team_id) ?? 0) + 1);
         return reply({
-          teams: teams ?? [],
+          teams: (teams ?? []).map((t) => ({ ...t, people: counts.get(t.id) ?? 0 })),
           users: (profs ?? []).map((p) => {
             const u = byId.get(p.user_id);
             return {
@@ -157,6 +172,7 @@ Deno.serve(async (req) => {
       case "create": {
         onlySa();
         const acc = await createAccount(body.email, body.display_name, me.id, { can_create_teams: !!body.can_create_teams, is_superadmin: !!body.is_superadmin });
+        if (body.max_teams !== undefined) await admin.from("profiles").update({ max_teams: limit(body.max_teams, 0, 500), max_people: limit(body.max_people, 1, 1000) }).eq("user_id", acc.user_id);
         for (const m of (body.memberships ?? []) as { team_id: string; role: string }[]) await setMembership(m.team_id, acc.user_id, m.role, null, me.id);
         return reply(acc);
       }
@@ -179,11 +195,39 @@ Deno.serve(async (req) => {
           if (self) throw new Fail("Non puoi sospendere te stesso");
           patch.disabled_at = body.disabled ? new Date().toISOString() : null;
           await admin.auth.admin.updateUserById(body.user_id, { ban_duration: body.disabled ? "876000h" : "none" });
-          if (body.disabled) await admin.auth.admin.signOut(body.user_id).catch(() => undefined);
+          if (body.disabled) await kick(body.user_id);
         }
+        if (body.max_teams !== undefined) patch.max_teams = limit(body.max_teams, 0, 500);
+        if (body.max_people !== undefined) patch.max_people = limit(body.max_people, 1, 1000);
         const { error } = await admin.from("profiles").update(patch).eq("user_id", body.user_id);
         if (error) throw new Fail(error.message);
         return reply({ ok: true });
+      }
+      case "set_team": {
+        // titolare del calendario e limite di persone del singolo calendario (null = quello del titolare)
+        onlySa();
+        const patch: Record<string, unknown> = {};
+        if (body.max_people !== undefined) patch.max_people = body.max_people === null ? null : limit(body.max_people, 1, 1000);
+        if (body.owner_id !== undefined) {
+          await setMembership(body.team_id, body.owner_id, "planner", null, me.id);
+          patch.owner_id = body.owner_id;
+        }
+        const { error } = await admin.from("teams").update(patch).eq("id", body.team_id);
+        if (error) throw new Fail(error.message);
+        return reply({ ok: true });
+      }
+      case "delete_preview":
+      case "delete": {
+        onlySa();
+        if (body.user_id === me.id) throw new Fail("Non puoi eliminare te stesso");
+        const dry = body.action === "delete_preview";
+        if (!dry) {
+          const { data: p } = await admin.from("profiles").select("email").eq("user_id", body.user_id).maybeSingle();
+          if (!p || String(body.confirm ?? "").trim().toLowerCase() !== p.email) throw new Fail("Per confermare scrivi la mail dell'account");
+        }
+        const { data, error } = await admin.rpc("purge_account", { p_user: body.user_id, p_dry: dry });
+        if (error) throw new Fail(error.message);
+        return reply(data);
       }
       case "set_membership": {
         onlySa();

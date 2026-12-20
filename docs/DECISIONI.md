@@ -41,3 +41,10 @@
 ## D-18 Chiusure settimanali e proposta ripetibile (20/12/2026, Martina)
 - Ogni servizio può avere uno o più giorni di chiusura settimanale (nella sua scheda). In quei giorni non serve nessuno.
 - «Proponi» non è un sorteggio: con gli stessi dati dà sempre la stessa proposta, la migliore che il motore trova (copertura, poi mezza giornata intorno all'off, poi spezzati pochi e divisi, poi carichi uguali). Non è una garanzia matematica di ottimo: è verificata nei test sul caso hotel (zero spezzati e zero avvisi quando le persone bastano).
+
+## D-19 Vetrina, limiti, disabilitazione ed eliminazione (20/12/2026)
+- Senza accesso la pagina iniziale è la vetrina: demo interattiva, «Accedi», modulo «mail + messaggio». Le richieste restano nel pannello e partono per mail dalla casella Gmail del servizio (segreti della funzione, mai nel repository).
+- Un «calendario» è un team, con tutte le settimane che vuole. Ogni planner ha un numero massimo di calendari e di persone per calendario, deciso dall'amministratore (modificabile anche per singolo calendario). I limiti li impone il database.
+- Gli amministratori vedono e gestiscono tutti i calendari.
+- «Disabilita»: chiude tutte le sessioni, impedisce di rientrare e mostra il messaggio di contattare l'amministratore; i dati restano.
+- «Elimina per sempre» (solo amministratore, con anteprima e conferma scritta): cancella il planner, i suoi calendari e gli accessi che stavano solo lì. Supera, per questo solo caso, la regola «i dati non si cancellano».

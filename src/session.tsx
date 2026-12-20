@@ -46,6 +46,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return auth.onChange((s) => { void evaluate(s); });
   }, [evaluate]);
 
+  // Un accesso disabilitato deve uscire subito anche se la pagina è già aperta.
+  useEffect(() => {
+    if (gate !== "ok") return;
+    const again = () => { void auth.session().then(evaluate); };
+    const t = setInterval(again, 60_000);
+    window.addEventListener("focus", again);
+    return () => { clearInterval(t); window.removeEventListener("focus", again); };
+  }, [gate, evaluate]);
+
   const refresh = useCallback(async () => { await evaluate(await auth.session()); }, [evaluate]);
   return <C.Provider value={{ session, profile, gate, refresh }}>{children}</C.Provider>;
 }

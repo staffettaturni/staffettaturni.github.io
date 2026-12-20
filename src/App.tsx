@@ -1,4 +1,4 @@
-import { HashRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { HashRouter, Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { SessionProvider, useSession } from "./session";
 import { Loading } from "./components/ui";
 import { Wordmark } from "./components/Brand";
@@ -10,6 +10,7 @@ import SharedPage from "./pages/SharedPage";
 import AdminPage from "./pages/AdminPage";
 import { BlockedPage, ChangePasswordPage, MfaSetupPage, MfaVerifyPage } from "./pages/SecurityPages";
 import AccountPage from "./pages/AccountPage";
+import LandingPage from "./landing/LandingPage";
 import type { ReactNode } from "react";
 
 function Shell({ children }: { children: ReactNode }) {
@@ -65,22 +66,35 @@ function Private({ children }: { children: ReactNode }) {
   }
 }
 
+function SignIn() {
+  const { gate } = useSession();
+  return gate === "out" ? <LoginPage /> : <Navigate to="/" replace />;
+}
+
+// Senza accesso la radice è la vetrina; con l'accesso sono i propri turni.
+function Root() {
+  const { gate } = useSession();
+  if (gate === "loading") return <Loading />;
+  if (gate === "out") return <LandingPage />;
+  return <Shell><Private><HomePage /></Private></Shell>;
+}
+
 export default function App() {
   return (
     <SessionProvider>
       <HashRouter>
-        <Shell>
-          <Routes>
-            <Route path="/accedi" element={<Navigate to="/" replace />} />
+        <Routes>
+          <Route path="/" element={<Root />} />
+          <Route element={<Shell><Outlet /></Shell>}>
+            <Route path="/accedi" element={<SignIn />} />
             <Route path="/s/:token" element={<SharedPage />} />
-            <Route path="/" element={<Private><HomePage /></Private>} />
             <Route path="/team/:teamId" element={<Private><TeamPage /></Private>} />
             <Route path="/team/:teamId/piano/:planId" element={<Private><PlanEditorPage /></Private>} />
             <Route path="/account" element={<Private><AccountPage /></Private>} />
             <Route path="/admin" element={<Private><AdminPage /></Private>} />
             <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Shell>
+          </Route>
+        </Routes>
       </HashRouter>
     </SessionProvider>
   );

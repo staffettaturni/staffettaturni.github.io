@@ -125,8 +125,8 @@ export function ChangePasswordPage() {
 
 export function BlockedPage({ disabled }: { disabled: boolean }) {
   return (
-    <Frame title={disabled ? "Account sospeso" : "Account non configurato"}>
-      <p className="mt-2 text-[15px] muted">{disabled ? "Il tuo account è stato sospeso. Chiedi all'amministratore." : "Questo account non ha un profilo in Staffetta. Chiedi all'amministratore."}</p>
+    <Frame title={disabled ? "Accesso disabilitato" : "Account non configurato"}>
+      <p className="mt-2 text-[15px] muted">{disabled ? "Il tuo accesso è stato disabilitato. Contatta l'amministratore per ulteriori spiegazioni." : "Questo account non ha un profilo in Staffetta. Chiedi all'amministratore."}</p>
     </Frame>
   );
 }

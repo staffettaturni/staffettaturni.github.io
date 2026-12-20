@@ -54,3 +54,12 @@ body { @apply bg-paper text-ink antialiased; }
   .cov-short { @apply bg-signal/15 font-semibold text-signal; }
   .note { @apply rounded-md border border-line bg-card px-3 py-2.5 text-sm; }
 }
+
+/* movimenti della vetrina */
+@keyframes demo-pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+@keyframes demo-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes demo-press { 0% { transform: scale(1); } 12% { transform: scale(0.9); } 24%, 100% { transform: scale(1); } }
+.demo-pop { animation: demo-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.demo-up { animation: demo-up 0.5s ease-out both; }
+.demo-press { animation: demo-press 1.6s ease-out; }
+@media (prefers-reduced-motion: reduce) { .demo-pop, .demo-up, .demo-press { animation: none; } }

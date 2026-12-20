@@ -161,6 +161,57 @@ reset role;
 update public.profiles set disabled_at = null where user_id = '00000000-0000-0000-0000-0000000000b2';
 set local role authenticated;
 
+-- ---------- limiti, amministratore, eliminazione ----------
+reset role;
+update public.profiles set max_teams = 1, max_people = 1 where user_id = '00000000-0000-0000-0000-0000000000a1';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated","aal":"aal2"}';
+do $$
+declare t uuid := (select v from ctx where k = 'team')::uuid;
+begin
+  begin perform public.create_team_checked('Secondo', 'vuoto'); insert into esito(test, ok) values ('limite calendari', false);
+  exception when others then insert into esito(test, ok) values ('limite calendari', sqlerrm like '%limite di calendari%'); end;
+  begin insert into public.people(team_id, first_name) values (t, 'Troppo'); insert into esito(test, ok) values ('limite persone', false);
+  exception when others then insert into esito(test, ok) values ('limite persone', sqlerrm like '%limite di%persone%'); end;
+  begin update public.teams set max_people = 999 where id = t; insert into esito(test, ok) values ('il planner non alza il proprio limite', false);
+  exception when others then insert into esito(test, ok) values ('il planner non alza il proprio limite', true); end;
+  begin perform public.purge_account('00000000-0000-0000-0000-0000000000b2', false); insert into esito(test, ok) values ('il planner non elimina account', false);
+  exception when others then insert into esito(test, ok) values ('il planner non elimina account', true); end;
+end $$;
+reset role;
+insert into auth.users(id, email) values ('00000000-0000-0000-0000-0000000000d4', 'capo@prova.it');
+insert into public.profiles(user_id, email, display_name, is_superadmin, must_change_password) values ('00000000-0000-0000-0000-0000000000d4', 'capo@prova.it', 'Capo', true, false);
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000d4","role":"authenticated","aal":"aal2"}';
+do $$
+declare t uuid := (select v from ctx where k = 'team')::uuid;
+begin
+  insert into esito(test, ok) values ('amministratore vede calendari di altri', (select count(*) from public.teams where id = t) = 1 and (select count(*) from public.plans where team_id = t) = 1);
+end $$;
+reset role;
+do $$
+declare t uuid := (select v from ctx where k = 'team')::uuid; r jsonb;
+begin
+  r := public.purge_account('00000000-0000-0000-0000-0000000000a1', true);
+  insert into esito(test, ok) values ('anteprima non cancella', (select count(*) from public.teams where id = t) = 1 and jsonb_array_length(r->'accounts') = 2);
+end $$;
+savepoint prima_di_eliminare;
+do $$
+declare t uuid := (select v from ctx where k = 'team')::uuid;
+begin
+  perform public.purge_account('00000000-0000-0000-0000-0000000000a1', false);
+  if not ((select count(*) from public.teams where id = t) = 0 and (select count(*) from public.plan_versions where team_id = t) = 0
+    and (select count(*) from auth.users where id in ('00000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-0000000000b2')) = 0
+    and (select count(*) from auth.users where id = '00000000-0000-0000-0000-0000000000c3') = 1) then
+    raise exception 'FAIL eliminazione';
+  end if;
+  raise notice 'eliminazione: PASS';
+end $$;
+rollback to savepoint prima_di_eliminare;
+reset request.jwt.claims;
+select set_config('staffetta.elimina', '', true);
+set local role authenticated;
+
 -- ---------- anonimo: link ----------
 reset request.jwt.claims;
 set local role anon;

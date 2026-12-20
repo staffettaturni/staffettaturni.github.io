@@ -2,16 +2,17 @@ import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminCall, type AdminUser } from "@/data/api";
+import { CalendarsSection, DeleteAccount, LimitsFields, RequestsSection } from "./admin/AdminSections";
 import { useSession } from "@/session";
 import { Credentials } from "@/components/Credentials";
-import { Confirm, ErrorText, Field, Loading, Sheet } from "@/components/ui";
+import { Confirm, ErrorText, Field, Loading, Sheet, Tabs } from "@/components/ui";
 
-interface Team { id: string; name: string }
+interface Team { id: string; name: string; owner_id: string | null; max_people: number | null; people: number }
 interface Person { id: string; first_name: string; last_name: string | null; user_id: string | null }
 type Creds = { email: string; password: string };
 
 const when = (d: string | null) => (d ? new Date(d).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }) : "mai");
-const roleOf = (u: AdminUser) => (u.is_superadmin ? "Amministratore" : u.can_create_teams ? "Può creare team" : u.memberships.some((m) => m.role === "planner") ? "Planner" : "Membro");
+const roleOf = (u: AdminUser) => (u.is_superadmin ? "Amministratore" : u.can_create_teams ? "Planner" : u.memberships.some((m) => m.role === "planner") ? "Planner" : "Membro");
 
 export default function AdminPage() {
   const { profile } = useSession();
@@ -21,6 +22,7 @@ export default function AdminPage() {
   const [creds, setCreds] = useState<Creds | null>(null);
   const [selId, setSelId] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [tab, setTab] = useState<"utenti" | "calendari" | "richieste">("utenti");
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin-users"] });
 
   if (!profile?.is_superadmin) return <Navigate to="/" replace />;
@@ -32,6 +34,10 @@ export default function AdminPage() {
 
   return (
     <div>
+      <Tabs value={tab} onChange={setTab} items={[{ value: "utenti", label: "Utenti" }, { value: "calendari", label: "Calendari" }, { value: "richieste", label: "Richieste" }]} />
+      {tab === "calendari" && <CalendarsSection teams={teams} users={users} onChange={refresh} />}
+      {tab === "richieste" && <RequestsSection />}
+      {tab === "utenti" && <>
       <div className="mb-4 flex items-end justify-between gap-3">
         <div>
           <h1 className="h1">Utenti</h1>
@@ -52,12 +58,14 @@ export default function AdminPage() {
                   {roleOf(u)}{u.memberships.length > 0 && ` · ${u.memberships.map((m) => m.team_name).join(", ")}`}
                 </span>
               </span>
-              {u.disabled_at ? <span className="rounded border border-signal/50 px-1.5 py-0.5 text-xs text-signal">sospeso</span>
+              {u.disabled_at ? <span className="rounded border border-signal/50 px-1.5 py-0.5 text-xs text-signal">disabilitato</span>
                 : u.must_change_password ? <span className="rounded border border-line px-1.5 py-0.5 text-xs muted">invitato</span> : null}
             </button>
           </li>
         ))}
       </ul>
+
+      </>}
 
       <NewUser open={creating} teams={teams} onClose={() => setCreating(false)} onDone={refresh} />
       {sel && <UserSheet key={sel.user_id} u={sel} me={profile.user_id} teams={teams} creds={creds} setCreds={setCreds} onClose={() => { setSelId(null); setCreds(null); }} onChange={refresh} />}
@@ -66,7 +74,7 @@ export default function AdminPage() {
 }
 
 function NewUser({ open, teams, onClose, onDone }: { open: boolean; teams: Team[]; onClose: () => void; onDone: () => void }) {
-  const empty = { email: "", display_name: "", kind: "member", team_id: "", role: "member" };
+  const empty = { email: "", display_name: "", kind: "member", team_id: "", role: "member", max_teams: 1, max_people: 20 };
   const [f, setF] = useState(empty);
   const [creds, setCreds] = useState<Creds | null>(null);
   useEffect(() => { if (open) { setF(empty); setCreds(null); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -75,6 +83,7 @@ function NewUser({ open, teams, onClose, onDone }: { open: boolean; teams: Team[
       email: f.email, display_name: f.display_name,
       is_superadmin: f.kind === "admin", can_create_teams: f.kind !== "member",
       memberships: f.team_id ? [{ team_id: f.team_id, role: f.role }] : [],
+      ...(f.kind === "creator" ? { max_teams: f.max_teams, max_people: f.max_people } : {}),
     }),
     onSuccess: (r) => { setCreds(r); onDone(); },
   });
@@ -92,10 +101,16 @@ function NewUser({ open, teams, onClose, onDone }: { open: boolean; teams: Team[
         <Field label="Tipo di account">
           <select className="input" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
             <option value="member">Membro: vede i turni dei suoi team</option>
-            <option value="creator">Può creare team (con Authenticator)</option>
+            <option value="creator">Planner: crea calendari (con Authenticator)</option>
             <option value="admin">Amministratore (con Authenticator)</option>
           </select>
         </Field>
+        {f.kind === "creator" && (
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Calendari che può creare"><input type="number" min={0} max={500} className="input" value={f.max_teams} onChange={(e) => setF({ ...f, max_teams: Number(e.target.value) })} /></Field>
+            <Field label="Persone per calendario"><input type="number" min={1} max={1000} className="input" value={f.max_people} onChange={(e) => setF({ ...f, max_people: Number(e.target.value) })} /></Field>
+          </div>
+        )}
         {teams.length > 0 && (
           <div className="grid grid-cols-[1fr_auto] gap-2">
             <Field label="Subito in un team (facoltativo)">
@@ -155,7 +170,7 @@ function UserSheet({ u, me, teams, creds, setCreds, onClose, onChange }: {
                 <select className="input" value={kind} disabled={self}
                   onChange={(e) => set({ is_superadmin: e.target.value === "admin", can_create_teams: e.target.value !== "member" })}>
                   <option value="member">Membro</option>
-                  <option value="creator">Può creare team</option>
+                  <option value="creator">Planner (crea calendari)</option>
                   <option value="admin">Amministratore</option>
                 </select>
               </Field>
@@ -202,13 +217,16 @@ function UserSheet({ u, me, teams, creds, setCreds, onClose, onChange }: {
               )}
             </section>
 
+            {kind === "creator" && <LimitsFields key={`${u.max_teams}-${u.max_people}`} u={u} onSave={set} />}
+
             <section className="space-y-2">
               <h2 className="h2 mb-2">Accesso</h2>
               <button className="btn w-full" onClick={() => setAsk("password")}>Reimposta la password</button>
               <button className="btn w-full" disabled={!u.has_mfa} onClick={() => setAsk("mfa")}>Azzera l'Authenticator</button>
-              {!self && <button className="btn btn-danger w-full" onClick={() => setAsk("suspend")}>{u.disabled_at ? "Riattiva l'account" : "Sospendi l'account"}</button>}
+              {!self && <button className="btn btn-danger w-full" onClick={() => setAsk("suspend")}>{u.disabled_at ? "Riattiva l'accesso" : "Disabilita l'accesso"}</button>}
             </section>
             <ErrorText error={act.error} />
+            {!self && !u.is_superadmin && <DeleteAccount u={u} onDone={() => { onChange(); onClose(); }} />}
           </div>
         )}
       </Sheet>
@@ -216,8 +234,8 @@ function UserSheet({ u, me, teams, creds, setCreds, onClose, onChange }: {
         text="Viene generata una password provvisoria da consegnare; l'utente esce da tutti i dispositivi." onConfirm={() => act.mutate({ action: "reset_password", body: {} })} />
       <Confirm open={ask === "mfa"} onClose={() => setAsk(null)} title="Azzerare l'Authenticator?" confirmLabel="Azzera" danger
         text="Al prossimo accesso dovrà collegare di nuovo l'app. Fallo solo se ha perso o cambiato telefono." onConfirm={() => act.mutate({ action: "reset_mfa", body: {} })} />
-      <Confirm open={ask === "suspend"} onClose={() => setAsk(null)} title={u.disabled_at ? "Riattivare l'account?" : "Sospendere l'account?"} confirmLabel={u.disabled_at ? "Riattiva" : "Sospendi"} danger={!u.disabled_at}
-        text={u.disabled_at ? "Potrà di nuovo entrare." : "Esce subito da tutti i dispositivi e non può più entrare. I dati restano."}
+      <Confirm open={ask === "suspend"} onClose={() => setAsk(null)} title={u.disabled_at ? "Riattivare l'accesso?" : "Disabilitare l'accesso?"} confirmLabel={u.disabled_at ? "Riattiva" : "Disabilita"} danger={!u.disabled_at}
+        text={u.disabled_at ? "Potrà di nuovo entrare." : "Esce subito da tutte le sessioni e non può più entrare: vedrà il messaggio di contattare l'amministratore. I dati restano."}
         onConfirm={() => set({ disabled: !u.disabled_at })} />
     </>
   );
