@@ -4,7 +4,7 @@
 // - planner con secondo fattore: crea e reimposta solo gli account dei membri dei suoi team.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const ORIGINS = ["https://fceraolo.github.io", "http://localhost:5173"];
+const ORIGINS = ["https://staffettaturni.github.io", "http://localhost:5173"];
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });

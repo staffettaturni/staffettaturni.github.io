@@ -4,7 +4,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@6.10.1";
 
-const ORIGINS = ["https://fceraolo.github.io", "http://localhost:5173"];
+const ORIGINS = ["https://staffettaturni.github.io", "http://localhost:5173"];
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },

@@ -48,3 +48,6 @@
 - Gli amministratori vedono e gestiscono tutti i calendari.
 - «Disabilita»: chiude tutte le sessioni, impedisce di rientrare e mostra il messaggio di contattare l'amministratore; i dati restano.
 - «Elimina per sempre» (solo amministratore, con anteprima e conferma scritta): cancella il planner, i suoi calendari e gli accessi che stavano solo lì. Supera, per questo solo caso, la regola «i dati non si cancellano».
+
+## D-20 Indirizzo pubblico (20/12/2026)
+- Il sito è https://staffettaturni.github.io/ (repository nell'organizzazione GitHub `staffettaturni`). Un dominio proprio (staffetta.eu) si collegherà allo stesso sito.
