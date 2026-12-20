@@ -13,7 +13,7 @@ export default function AccountPage() {
   return (
     <div className="mx-auto max-w-md">
       <h1 className="h1">{profile?.display_name}</h1>
-      <p className="mono mt-1 text-sm muted">{profile?.username}</p>
+      <p className="mono mt-1 text-sm muted">{profile?.email}</p>
       <p className="mt-2 text-sm muted">
         {profile?.is_superadmin ? "Superamministratore" : profile?.can_create_teams ? "Puoi creare team" : "Membro"}
         {profile?.needs_mfa && " · accesso con app Authenticator"}

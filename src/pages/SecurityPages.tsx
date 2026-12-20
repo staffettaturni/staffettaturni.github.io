@@ -11,7 +11,7 @@ function Frame({ step, title, children }: { step?: string; title: string; childr
       <h1 className="h1 mt-1">{title}</h1>
       {children}
       <p className="mt-8 text-sm muted">
-        {profile ? <>Sei entrato come <strong className="text-ink">{profile.username}</strong>. </> : null}
+        {profile ? <>Sei entrato come <strong className="text-ink">{profile.email}</strong>. </> : null}
         <button className="underline" onClick={() => auth.signOut()}>Esci</button>
       </p>
     </div>

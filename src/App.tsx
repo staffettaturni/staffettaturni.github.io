@@ -33,7 +33,7 @@ function Shell({ children }: { children: ReactNode }) {
           {session && (
             <nav className="hidden gap-6 text-sm sm:flex">
               <Link to="/" className={!onAccount && !onAdmin ? "font-semibold text-ink" : "text-sub hover:text-ink"}>Turni e team</Link>
-              {sa && <Link to="/admin" className={onAdmin ? "font-semibold text-ink" : "text-sub hover:text-ink"}>Amministrazione</Link>}
+              {sa && <Link to="/admin" className={onAdmin ? "font-semibold text-ink" : "text-sub hover:text-ink"}>Utenti</Link>}
               <Link to="/account" className={onAccount ? "font-semibold text-ink" : "text-sub hover:text-ink"}>Account</Link>
             </nav>
           )}

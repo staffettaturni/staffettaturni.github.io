@@ -22,3 +22,8 @@
 - Membri: solo password. Utenti sospesi: bloccati sia al login (ban) sia nel database.
 - La funzione `admin-users` (Edge Function, chiave di servizio) è l'unico punto che crea account, reimposta password e azzera l'Authenticator.
 - Gli inviti con link sono ritirati (funzioni revocate, tabella lasciata: i dati non si cancellano).
+
+## D-16 La mail è il nome utente; l'amministratore gestisce tutto (20/12/2026)
+- Si entra con mail e password, solo su invito dell'amministratore (o di un planner, per i membri del suo team). Supabase non manda mail: gli account nascono già confermati e le credenziali provvisorie si consegnano a mano.
+- Authenticator obbligatorio per amministratori, per chi può creare team e per i planner; i membri entrano con la sola password.
+- Il pannello Utenti dell'amministratore gestisce ogni account: nome, mail, tipo (membro, può creare team, amministratore), team e ruolo in ciascun team (anche quelli di cui non fa parte), collegamento alla persona dei piani, password, Authenticator, sospensione. Non si cancella nessuno: si sospende.

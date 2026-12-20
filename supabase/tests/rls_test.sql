@@ -14,10 +14,10 @@ insert into auth.users(id, email, aud, role) values
   ('00000000-0000-0000-0000-0000000000b2', 'membro@test.invalid', 'authenticated', 'authenticated'),
   ('00000000-0000-0000-0000-0000000000c3', 'estraneo@test.invalid', 'authenticated', 'authenticated');
 
-insert into public.profiles(user_id, username, display_name, can_create_teams, must_change_password) values
-  ('00000000-0000-0000-0000-0000000000a1', 'planner', 'Planner', true, false),
-  ('00000000-0000-0000-0000-0000000000b2', 'membro', 'Membro', false, false),
-  ('00000000-0000-0000-0000-0000000000c3', 'estraneo', 'Estraneo', false, false);
+insert into public.profiles(user_id, email, display_name, can_create_teams, must_change_password) values
+  ('00000000-0000-0000-0000-0000000000a1', 'planner@prova.it', 'Planner', true, false),
+  ('00000000-0000-0000-0000-0000000000b2', 'membro@prova.it', 'Membro', false, false),
+  ('00000000-0000-0000-0000-0000000000c3', 'estraneo@prova.it', 'Estraneo', false, false);
 
 create temp table ctx(k text primary key, v text);
 grant all on ctx to authenticated, anon;

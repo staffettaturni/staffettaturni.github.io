@@ -21,11 +21,8 @@ function traduci(msg: string): string {
 
 // ---------- accesso ----------
 
-const DOMAIN = "utenti.staffetta.invalid";
-export const usernameToEmail = (u: string) => `${u.trim().toLowerCase()}@${DOMAIN}`;
-
 export interface Profile {
-  user_id: string; username: string; display_name: string; is_superadmin: boolean; can_create_teams: boolean;
+  user_id: string; email: string; display_name: string; is_superadmin: boolean; can_create_teams: boolean;
   must_change_password: boolean; disabled: boolean; plans_somewhere: boolean; needs_mfa: boolean;
 }
 
@@ -37,9 +34,9 @@ export const auth = {
     const { data } = supabase.auth.onAuthStateChange((_e, s) => cb(s));
     return () => data.subscription.unsubscribe();
   },
-  async signIn(username: string, password: string) {
-    const { error } = await supabase.auth.signInWithPassword({ email: usernameToEmail(username), password });
-    if (error) throw new Error(/invalid login credentials/i.test(error.message) ? "Nome utente o password sbagliati." : /banned/i.test(error.message) ? "Account sospeso." : traduci(error.message));
+  async signIn(email: string, password: string) {
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+    if (error) throw new Error(/invalid login credentials/i.test(error.message) ? "Mail o password sbagliate." : /banned/i.test(error.message) ? "Account sospeso." : traduci(error.message));
   },
   async profile(): Promise<Profile | null> {
     return check(await supabase.rpc("my_profile")) as Profile | null;
@@ -82,8 +79,10 @@ export const auth = {
 
 // ---------- amministrazione (funzione admin-users) ----------
 
+export interface AdminMembership { team_id: string; team_name: string; role: "planner" | "member"; person_id: string | null }
 export interface AdminUser {
-  user_id: string; username: string; display_name: string; is_superadmin: boolean; can_create_teams: boolean;
+  memberships: AdminMembership[];
+  user_id: string; email: string; display_name: string; is_superadmin: boolean; can_create_teams: boolean;
   must_change_password: boolean; disabled_at: string | null; last_sign_in_at: string | null; has_mfa: boolean; created_at: string;
 }
 
@@ -309,7 +308,7 @@ export async function removeMembership(id: string) {
   check(await supabase.from("team_memberships").update({ deleted_at: new Date().toISOString() }).eq("id", id));
 }
 
-export async function listProfiles(userIds: string[]): Promise<{ user_id: string; username: string; display_name: string }[]> {
+export async function listProfiles(userIds: string[]): Promise<{ user_id: string; email: string; display_name: string }[]> {
   if (userIds.length === 0) return [];
-  return check(await supabase.from("profiles").select("user_id, username, display_name").in("user_id", userIds)) as { user_id: string; username: string; display_name: string }[];
+  return check(await supabase.from("profiles").select("user_id, email, display_name").in("user_id", userIds)) as { user_id: string; email: string; display_name: string }[];
 }
