@@ -5,8 +5,7 @@ import type { Assignment, Person, Plan, PlanVersion, Service, ShiftType, Snapsho
 
 export type { Session };
 
-// Letto subito, prima che il router riscriva l'indirizzo.
-const initialHash = typeof location !== "undefined" ? location.hash : "";
+
 
 function check<T>(res: { data: T; error: { message: string } | null }): T {
   if (res.error) throw new Error(traduci(res.error.message));
@@ -14,7 +13,6 @@ function check<T>(res: { data: T; error: { message: string } | null }): T {
 }
 
 function traduci(msg: string): string {
-  if (/signups not allowed|user not found/i.test(msg)) return "Questa mail non ha un account. L'accesso è su invito.";
   if (/rate limit/i.test(msg)) return "Troppe richieste ravvicinate: riprova tra qualche minuto.";
   if (/token has expired or is invalid|otp/i.test(msg)) return "Codice non valido o scaduto.";
   if (/assignments_cella_unica/.test(msg)) return "Quella casella è già occupata: ricarica la pagina.";
@@ -22,6 +20,14 @@ function traduci(msg: string): string {
 }
 
 // ---------- accesso ----------
+
+const DOMAIN = "utenti.staffetta.invalid";
+export const usernameToEmail = (u: string) => `${u.trim().toLowerCase()}@${DOMAIN}`;
+
+export interface Profile {
+  user_id: string; username: string; display_name: string; is_superadmin: boolean; can_create_teams: boolean;
+  must_change_password: boolean; disabled: boolean; plans_somewhere: boolean; needs_mfa: boolean;
+}
 
 export const auth = {
   async session(): Promise<Session | null> {
@@ -31,25 +37,39 @@ export const auth = {
     const { data } = supabase.auth.onAuthStateChange((_e, s) => cb(s));
     return () => data.subscription.unsubscribe();
   },
-  async sendCode(email: string) {
-    const emailRedirectTo = `${location.origin}${location.pathname}`;
-    const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo } });
-    if (error) throw new Error(traduci(error.message));
+  async signIn(username: string, password: string) {
+    const { error } = await supabase.auth.signInWithPassword({ email: usernameToEmail(username), password });
+    if (error) throw new Error(/invalid login credentials/i.test(error.message) ? "Nome utente o password sbagliati." : /banned/i.test(error.message) ? "Account sospeso." : traduci(error.message));
   },
-  async verifyCode(email: string, token: string) {
-    const { error } = await supabase.auth.verifyOtp({ email, token, type: "email" });
-    if (error) throw new Error(traduci(error.message));
+  async profile(): Promise<Profile | null> {
+    return check(await supabase.rpc("my_profile")) as Profile | null;
   },
-  /** Accesso dal link nella mail: i token arrivano nel frammento dell'indirizzo. */
-  async fromLinkInUrl(): Promise<boolean> {
-    const h = initialHash.replace(/^#\/?/, "");
-    if (!h.includes("access_token=") && !h.includes("error_description=")) return false;
-    const params = new URLSearchParams(h);
-    if (location.hash === initialHash) history.replaceState(null, "", `${location.pathname}#/`);
-    const access_token = params.get("access_token");
-    const refresh_token = params.get("refresh_token");
-    if (access_token && refresh_token) await supabase.auth.setSession({ access_token, refresh_token });
-    return true;
+  async aal(): Promise<{ current: string | null; next: string | null }> {
+    const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (error) throw new Error(error.message);
+    return { current: data.currentLevel, next: data.nextLevel };
+  },
+  async factors() {
+    const { data, error } = await supabase.auth.mfa.listFactors();
+    if (error) throw new Error(error.message);
+    return data.totp;
+  },
+  async enrollTotp(): Promise<{ id: string; qr: string; secret: string }> {
+    // toglie eventuali tentativi lasciati a metà
+    const { data: all } = await supabase.auth.mfa.listFactors();
+    for (const f of all?.all ?? []) if (f.status === "unverified") await supabase.auth.mfa.unenroll({ factorId: f.id });
+    const { data, error } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: `Staffetta ${new Date().toISOString().slice(0, 10)}` });
+    if (error) throw new Error(error.message);
+    return { id: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
+  },
+  async verifyTotp(factorId: string, code: string) {
+    const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
+    if (error) throw new Error(/invalid|expired/i.test(error.message) ? "Codice sbagliato o scaduto: usa quello che vedi adesso nell'app." : error.message);
+  },
+  async changePassword(password: string) {
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) throw new Error(/should be different/i.test(error.message) ? "La nuova password deve essere diversa da quella provvisoria." : /at least/i.test(error.message) ? "Almeno 10 caratteri." : error.message);
+    check(await supabase.rpc("password_changed"));
   },
   async signOut() {
     await supabase.auth.signOut();
@@ -59,6 +79,23 @@ export const auth = {
     await supabase.auth.signOut({ scope: "local" });
   },
 };
+
+// ---------- amministrazione (funzione admin-users) ----------
+
+export interface AdminUser {
+  user_id: string; username: string; display_name: string; is_superadmin: boolean; can_create_teams: boolean;
+  must_change_password: boolean; disabled_at: string | null; last_sign_in_at: string | null; has_mfa: boolean; created_at: string;
+}
+
+export async function adminCall<T>(action: string, body: Record<string, unknown> = {}): Promise<T> {
+  const { data, error } = await supabase.functions.invoke("admin-users", { body: { action, ...body } });
+  if (error) {
+    let msg = error.message;
+    try { const j = await (error as { context?: Response }).context?.json(); if (j?.error) msg = j.error; } catch { /* niente */ }
+    throw new Error(msg);
+  }
+  return data as T;
+}
 
 // ---------- team ----------
 
@@ -78,7 +115,7 @@ export async function listTeams(): Promise<Team[]> {
 }
 
 export async function createTeam(name: string, preset: string): Promise<string> {
-  return check(await supabase.rpc("create_team", { p_name: name, p_preset: preset })) as string;
+  return check(await supabase.rpc("create_team_checked", { p_name: name, p_preset: preset })) as string;
 }
 
 export async function renameTeam(id: string, name: string) {
@@ -258,30 +295,6 @@ export async function getSharedPlan(token: string): Promise<Snapshot | null> {
   return check(await supabase.rpc("get_shared_plan", { p_token: token })) as Snapshot | null;
 }
 
-export interface Invite { id: string; person_id: string | null; role: string; token: string; created_at: string; expires_at: string; used_at: string | null; revoked_at: string | null }
-
-export async function listInvites(teamId: string): Promise<Invite[]> {
-  return check(
-    await supabase.from("invites").select("id, person_id, role, token, created_at, expires_at, used_at, revoked_at").eq("team_id", teamId).order("created_at", { ascending: false }),
-  ) as Invite[];
-}
-
-export async function createInvite(teamId: string, personId: string | null, role: string): Promise<string> {
-  return check(await supabase.rpc("create_invite", { p_team: teamId, p_person: personId, p_role: role })) as string;
-}
-
-export async function revokeInvite(id: string) {
-  check(await supabase.rpc("revoke_invite", { p_invite: id }));
-}
-
-export async function inviteInfo(token: string): Promise<{ team: string; person: string | null; role: string } | null> {
-  return check(await supabase.rpc("invite_info", { p_token: token })) as { team: string; person: string | null; role: string } | null;
-}
-
-export async function acceptInvite(token: string): Promise<string> {
-  return check(await supabase.rpc("accept_invite", { p_token: token })) as string;
-}
-
 export async function listMemberships(teamId: string): Promise<{ id: string; user_id: string | null; role: string; person_id: string | null }[]> {
   return check(
     await supabase.from("team_memberships").select("id, user_id, role, person_id").eq("team_id", teamId).is("deleted_at", null),
@@ -294,4 +307,9 @@ export async function setMembershipRole(id: string, role: string) {
 
 export async function removeMembership(id: string) {
   check(await supabase.from("team_memberships").update({ deleted_at: new Date().toISOString() }).eq("id", id));
+}
+
+export async function listProfiles(userIds: string[]): Promise<{ user_id: string; username: string; display_name: string }[]> {
+  if (userIds.length === 0) return [];
+  return check(await supabase.from("profiles").select("user_id, username, display_name").in("user_id", userIds)) as { user_id: string; username: string; display_name: string }[];
 }

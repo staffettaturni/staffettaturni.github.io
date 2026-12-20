@@ -14,3 +14,11 @@
 - **D-12 Router con l'hash** (`#/…`): GitHub Pages non gestisce le rotte di un'app a pagina singola.
 - **D-13 Stile sobrio:** grigi neutri, un solo colore d'accento, niente sfumature né decorazioni; tema chiaro e scuro dal sistema.
 - **D-14 Chiave pubblicabile nel sito.** `VITE_SUPABASE_KEY` è la chiave «publishable», pubblica per costruzione: i dati li protegge la RLS. La chiave segreta non entra mai nel repo, nel sito o nella CI.
+
+## D-15 Accesso senza mail: nome utente, password, Authenticator (20/12/2026)
+- Niente SMTP: l'account ha un indirizzo interno `nomeutente@utenti.staffetta.invalid` che non riceve mai posta; si entra con nome utente e password.
+- Iscrizione chiusa. Gli account li crea il superamministratore (pannello Utenti) o un planner per le persone del suo team (scheda Account del team), con password provvisoria da cambiare al primo accesso.
+- Superamministratore, chi può creare team e i planner: app Authenticator obbligatoria (TOTP di Supabase). Il database lo impone: senza sessione `aal2` un planner legge solo come membro e non scrive nulla.
+- Membri: solo password. Utenti sospesi: bloccati sia al login (ban) sia nel database.
+- La funzione `admin-users` (Edge Function, chiave di servizio) è l'unico punto che crea account, reimposta password e azzera l'Authenticator.
+- Gli inviti con link sono ritirati (funzioni revocate, tabella lasciata: i dati non si cancellano).

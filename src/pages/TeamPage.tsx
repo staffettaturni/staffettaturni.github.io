@@ -33,7 +33,7 @@ export default function TeamPage() {
         { value: "persone", label: "Persone" },
         { value: "turni", label: "Turni" },
         { value: "servizi", label: "Servizi" },
-        { value: "accessi", label: "Accessi" },
+        { value: "accessi", label: "Account" },
         { value: "pubblicati", label: "Pubblicati" },
       ] : [{ value: "pubblicati", label: "Piani pubblicati" }]} />
       {current === "piani" && <PlansTab team={team} />}

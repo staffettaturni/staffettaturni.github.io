@@ -7,12 +7,14 @@ import HomePage from "./pages/HomePage";
 import TeamPage from "./pages/TeamPage";
 import PlanEditorPage from "./pages/PlanEditorPage";
 import SharedPage from "./pages/SharedPage";
-import InvitePage from "./pages/InvitePage";
+import AdminPage from "./pages/AdminPage";
+import { BlockedPage, ChangePasswordPage, MfaSetupPage, MfaVerifyPage } from "./pages/SecurityPages";
 import AccountPage from "./pages/AccountPage";
 import type { ReactNode } from "react";
 
 function Shell({ children }: { children: ReactNode }) {
-  const { session } = useSession();
+  const { gate, profile } = useSession();
+  const session = gate === "ok";
   const loc = useLocation();
   const tab = (to: string, label: string, active: boolean) => (
     <Link to={to} className={`flex flex-1 flex-col items-center justify-center gap-1 py-2 text-[12px] font-medium ${active ? "text-ink" : "text-sub"}`}>
@@ -21,6 +23,8 @@ function Shell({ children }: { children: ReactNode }) {
     </Link>
   );
   const onAccount = loc.pathname.startsWith("/account");
+  const onAdmin = loc.pathname.startsWith("/admin");
+  const sa = !!profile?.is_superadmin;
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-30 border-b border-line bg-paper/90 backdrop-blur">
@@ -28,7 +32,8 @@ function Shell({ children }: { children: ReactNode }) {
           <Link to="/" aria-label="Staffetta, inizio"><Wordmark /></Link>
           {session && (
             <nav className="hidden gap-6 text-sm sm:flex">
-              <Link to="/" className={!onAccount ? "font-semibold text-ink" : "text-sub hover:text-ink"}>Turni e team</Link>
+              <Link to="/" className={!onAccount && !onAdmin ? "font-semibold text-ink" : "text-sub hover:text-ink"}>Turni e team</Link>
+              {sa && <Link to="/admin" className={onAdmin ? "font-semibold text-ink" : "text-sub hover:text-ink"}>Amministrazione</Link>}
               <Link to="/account" className={onAccount ? "font-semibold text-ink" : "text-sub hover:text-ink"}>Account</Link>
             </nav>
           )}
@@ -37,7 +42,8 @@ function Shell({ children }: { children: ReactNode }) {
       <main className={`mx-auto max-w-6xl px-4 pt-6 ${session ? "pb-28 sm:pb-16" : "pb-16"}`}>{children}</main>
       {session && (
         <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden">
-          {tab("/", "Turni e team", !onAccount)}
+          {tab("/", "Turni e team", !onAccount && !onAdmin)}
+          {sa && tab("/admin", "Utenti", onAdmin)}
           {tab("/account", "Account", onAccount)}
         </nav>
       )}
@@ -46,11 +52,17 @@ function Shell({ children }: { children: ReactNode }) {
 }
 
 function Private({ children }: { children: ReactNode }) {
-  const { session, ready } = useSession();
-  const loc = useLocation();
-  if (!ready) return <Loading />;
-  if (!session) return <Navigate to={`/accedi?dopo=${encodeURIComponent(loc.pathname)}`} replace />;
-  return <>{children}</>;
+  const { gate } = useSession();
+  switch (gate) {
+    case "loading": return <Loading />;
+    case "out": return <LoginPage />;
+    case "no-profile": return <BlockedPage disabled={false} />;
+    case "disabled": return <BlockedPage disabled />;
+    case "mfa-setup": return <MfaSetupPage />;
+    case "mfa-verify": return <MfaVerifyPage />;
+    case "password": return <ChangePasswordPage />;
+    default: return <>{children}</>;
+  }
 }
 
 export default function App() {
@@ -59,13 +71,13 @@ export default function App() {
       <HashRouter>
         <Shell>
           <Routes>
-            <Route path="/accedi" element={<LoginPage />} />
+            <Route path="/accedi" element={<Navigate to="/" replace />} />
             <Route path="/s/:token" element={<SharedPage />} />
-            <Route path="/invito/:token" element={<InvitePage />} />
             <Route path="/" element={<Private><HomePage /></Private>} />
             <Route path="/team/:teamId" element={<Private><TeamPage /></Private>} />
             <Route path="/team/:teamId/piano/:planId" element={<Private><PlanEditorPage /></Private>} />
             <Route path="/account" element={<Private><AccountPage /></Private>} />
+            <Route path="/admin" element={<Private><AdminPage /></Private>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Shell>

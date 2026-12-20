@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { createTeam, latestVersions, listTeams } from "@/data/api";
+import { useSession } from "@/session";
 import { addDays, dayLong, todayRome } from "@/lib/dates";
 import { timeLabel } from "@/lib/shifts";
 import { Empty, ErrorText, Field, Loading, Sheet, ShiftChip } from "@/components/ui";
@@ -17,6 +18,8 @@ const PRESETS = [
 export default function HomePage() {
   const qc = useQueryClient();
   const nav = useNavigate();
+  const { profile } = useSession();
+  const canCreate = !!(profile?.can_create_teams || profile?.is_superadmin);
   const teams = useQuery({ queryKey: ["teams"], queryFn: listTeams });
   const linked = (teams.data ?? []).filter((t) => t.person_id);
   const versions = useQuery({
@@ -55,7 +58,7 @@ export default function HomePage() {
       <section>
         <h1 className="h1 mb-3">I miei turni</h1>
         {linked.length === 0 ? (
-          <Empty>Qui vedrai i tuoi turni dei prossimi 14 giorni, quando un planner ti collega a una persona del team.</Empty>
+          <Empty>Qui vedrai i tuoi turni dei prossimi 14 giorni, quando sarai collegato a una persona dei piani.</Empty>
         ) : versions.isLoading ? <Loading /> : upcoming.length === 0 ? (
           <Empty>Nessun turno pubblicato nei prossimi 14 giorni.</Empty>
         ) : (
@@ -77,11 +80,11 @@ export default function HomePage() {
       <section>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="h1">Team</h2>
-          <button className="btn btn-primary" onClick={() => setOpen(true)}>Nuovo team</button>
+          {canCreate && <button className="btn btn-primary" onClick={() => setOpen(true)}>Nuovo team</button>}
         </div>
         <ErrorText error={teams.error} />
         {(teams.data ?? []).length === 0 ? (
-          <Empty>Nessun team. Creane uno per organizzare i turni, oppure apri l'invito che ti ha mandato il tuo planner.</Empty>
+          <Empty>{canCreate ? "Nessun team. Creane uno per organizzare i turni." : "Non fai ancora parte di un team: chiedi al tuo planner di aggiungerti."}</Empty>
         ) : (
           <ul className="list">
             {teams.data!.map((t) => (

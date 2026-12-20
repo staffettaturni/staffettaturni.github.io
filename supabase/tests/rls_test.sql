@@ -14,17 +14,33 @@ insert into auth.users(id, email, aud, role) values
   ('00000000-0000-0000-0000-0000000000b2', 'membro@test.invalid', 'authenticated', 'authenticated'),
   ('00000000-0000-0000-0000-0000000000c3', 'estraneo@test.invalid', 'authenticated', 'authenticated');
 
+insert into public.profiles(user_id, username, display_name, can_create_teams, must_change_password) values
+  ('00000000-0000-0000-0000-0000000000a1', 'planner', 'Planner', true, false),
+  ('00000000-0000-0000-0000-0000000000b2', 'membro', 'Membro', false, false),
+  ('00000000-0000-0000-0000-0000000000c3', 'estraneo', 'Estraneo', false, false);
+
 create temp table ctx(k text primary key, v text);
 grant all on ctx to authenticated, anon;
 
 -- ---------- planner ----------
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated","aal":"aal1"}';
+
+do $$
+begin
+  begin
+    perform public.create_team_checked('Senza secondo fattore', '7x24');
+    insert into esito(test, ok) values ('senza secondo fattore non si crea un team', false);
+  exception when others then insert into esito(test, ok) values ('senza secondo fattore non si crea un team', true);
+  end;
+end $$;
+
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated","aal":"aal2"}';
 
 do $$
 declare t uuid; p uuid; per uuid; st uuid; v int; tok text; inv text;
 begin
-  t := public.create_team('Service desk', '7x24');
+  t := public.create_team_checked('Service desk', '7x24');
   insert into ctx values ('team', t);
   insert into esito(test, ok) values ('preset 7x24 crea 6 turni', (select count(*) from public.shift_types where team_id = t) = 6);
 
@@ -58,8 +74,27 @@ begin
 
   tok := public.create_share_link(p);
   insert into ctx values ('link', tok);
-  inv := public.create_invite(t, per, 'member');
-  insert into ctx values ('invito', inv);
+end $$;
+
+-- il membro entra nel team come lo creerebbe la funzione degli admin
+reset role;
+insert into public.team_memberships(team_id, user_id, role, person_id)
+  select (select v from ctx where k = 'team')::uuid, '00000000-0000-0000-0000-0000000000b2', 'member', (select v from ctx where k = 'persona')::uuid;
+update public.people set user_id = '00000000-0000-0000-0000-0000000000b2' where id = (select v from ctx where k = 'persona')::uuid;
+set local role authenticated;
+
+-- lo stesso planner con la sola password: legge da membro, non scrive
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated","aal":"aal1"}';
+do $$
+declare t uuid := (select v from ctx where k = 'team')::uuid;
+begin
+  insert into esito(test, ok) values ('planner senza secondo fattore non vede le bozze', (select count(*) from public.plans where team_id = t) = 0);
+  begin
+    insert into public.people(team_id, first_name) values (t, 'Prova');
+    insert into esito(test, ok) values ('planner senza secondo fattore non scrive', false);
+  exception when others then insert into esito(test, ok) values ('planner senza secondo fattore non scrive', true);
+  end;
+  insert into esito(test, ok) values ('planner senza secondo fattore legge le versioni', (select count(*) from public.plan_versions where team_id = t) = 1);
 end $$;
 
 -- ---------- membro: accetta l'invito ----------
@@ -68,9 +103,12 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b2","r
 do $$
 declare t uuid := (select v from ctx where k = 'team')::uuid;
 begin
-  insert into esito(test, ok) values ('prima dell''invito il membro non vede il team', (select count(*) from public.teams where id = t) = 0);
-  perform public.accept_invite((select v from ctx where k = 'invito'));
-  insert into esito(test, ok) values ('dopo l''invito vede il team', (select count(*) from public.teams where id = t) = 1);
+  insert into esito(test, ok) values ('il membro vede il team', (select count(*) from public.teams where id = t) = 1);
+  begin
+    perform public.create_team_checked('Mio', 'vuoto');
+    insert into esito(test, ok) values ('membro senza permesso non crea team', false);
+  exception when others then insert into esito(test, ok) values ('membro senza permesso non crea team', true);
+  end;
   insert into esito(test, ok) values ('membro vede le versioni pubblicate', (select count(*) from public.plan_versions where team_id = t) = 1);
   insert into esito(test, ok) values ('membro non vede le bozze', (select count(*) from public.plans where team_id = t) = 0);
   insert into esito(test, ok) values ('persona collegata al membro', (select user_id from public.people where id = (select v from ctx where k = 'persona')::uuid) = auth.uid());
@@ -98,6 +136,7 @@ do $$
 declare t uuid := (select v from ctx where k = 'team')::uuid;
 begin
   insert into esito(test, ok) values ('estraneo non vede il team', (select count(*) from public.teams where id = t) = 0);
+  insert into esito(test, ok) values ('estraneo non vede i profili del team', (select count(*) from public.profiles where user_id = '00000000-0000-0000-0000-0000000000a1') = 0);
   insert into esito(test, ok) values ('estraneo non vede le persone', (select count(*) from public.people where team_id = t) = 0);
   insert into esito(test, ok) values ('estraneo non vede le versioni', (select count(*) from public.plan_versions where team_id = t) = 0);
   begin
@@ -106,6 +145,19 @@ begin
   exception when others then insert into esito(test, ok) values ('estraneo non crea link', true);
   end;
 end $$;
+
+-- ---------- membro sospeso ----------
+reset role;
+update public.profiles set disabled_at = now() where user_id = '00000000-0000-0000-0000-0000000000b2';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}';
+do $$
+begin
+  insert into esito(test, ok) values ('utente sospeso non vede nulla', (select count(*) from public.teams) = 0 and (select count(*) from public.plan_versions) = 0);
+end $$;
+reset role;
+update public.profiles set disabled_at = null where user_id = '00000000-0000-0000-0000-0000000000b2';
+set local role authenticated;
 
 -- ---------- anonimo: link ----------
 reset request.jwt.claims;
