@@ -148,6 +148,68 @@ begin
   end;
 end $$;
 
+-- ---------- richieste dei membri, notifiche, ripubblicazione ----------
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}';
+do $$
+declare t uuid := (select v from ctx where k = 'team')::uuid; rq uuid;
+begin
+  rq := public.create_member_request(t, 'off', current_date + 5, null, 'visita');
+  insert into ctx values ('richiesta', rq);
+  insert into esito(test, ok) values ('il membro crea una richiesta', (select status from public.member_requests where id = rq) = 'in_attesa');
+  begin
+    perform public.create_member_request(t, 'off', current_date - 1);
+    insert into esito(test, ok) values ('richiesta nel passato rifiutata', false);
+  exception when others then insert into esito(test, ok) values ('richiesta nel passato rifiutata', true);
+  end;
+  begin
+    perform public.answer_member_request(rq, true, null);
+    insert into esito(test, ok) values ('il membro non risponde da solo', false);
+  exception when others then insert into esito(test, ok) values ('il membro non risponde da solo', true);
+  end;
+end $$;
+
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated","aal":"aal2"}';
+do $$
+declare t uuid := (select v from ctx where k = 'team')::uuid; rq uuid := (select v from ctx where k = 'richiesta')::uuid;
+begin
+  insert into esito(test, ok) values ('il planner riceve la notifica della richiesta', exists (select 1 from public.notifications where kind = 'richiesta' and user_id = auth.uid()));
+  insert into esito(test, ok) values ('il planner vede la richiesta', (select count(*) from public.member_requests where team_id = t) = 1);
+  perform public.answer_member_request(rq, true, 'ok');
+  insert into esito(test, ok) values ('richiesta accettata', (select status from public.member_requests where id = rq) = 'accettata');
+  begin
+    perform public.answer_member_request(rq, false, null);
+    insert into esito(test, ok) values ('una richiesta decisa non si decide due volte', false);
+  exception when others then insert into esito(test, ok) values ('una richiesta decisa non si decide due volte', true);
+  end;
+  perform public.revoke_member_request(rq, 'cambio piano');
+  insert into esito(test, ok) values ('il planner può togliere una richiesta accettata', (select status from public.member_requests where id = rq) = 'revocata');
+  -- seconda pubblicazione con una variazione e una nota
+  insert into public.assignments(plan_id, team_id, person_id, day, shift_type_id, extra_turn, note)
+    values ((select v from ctx where k = 'piano')::uuid, t, (select v from ctx where k = 'persona')::uuid, '2027-01-05',
+            (select id from public.shift_types where team_id = t and code = 'M'), true, 'emergenza');
+  insert into esito(test, ok) values ('ripubblicazione crea la versione 2', public.publish_plan((select v from ctx where k = 'piano')::uuid, 'Scambio per malattia') = 2);
+  insert into esito(test, ok) values ('la versione 2 porta nota e terzo turno', exists (
+    select 1 from public.plan_versions v, jsonb_array_elements(v.snapshot->'assignments') a
+    where v.team_id = t and v.version = 2 and v.snapshot->>'note' = 'Scambio per malattia' and (a->>'extra_turn')::boolean));
+end $$;
+
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}';
+do $$
+declare b text;
+begin
+  select body into b from public.notifications where user_id = auth.uid() and kind = 'piano' order by created_at desc limit 1;
+  insert into esito(test, ok) values ('il membro riceve la notifica con i suoi giorni cambiati', b like '%Ti è cambiato: 05/01%' and b like '%Scambio per malattia%');
+  insert into esito(test, ok) values ('il membro riceve gli esiti', (select count(*) from public.notifications where user_id = auth.uid() and kind = 'esito') = 2);
+  insert into esito(test, ok) values ('il membro non vede le notifiche altrui', (select count(*) from public.notifications where user_id <> auth.uid()) = 0);
+  perform public.mark_notifications_read();
+  insert into esito(test, ok) values ('notifiche segnate come lette', (select count(*) from public.notifications where user_id = auth.uid() and read_at is null) = 0);
+  begin
+    delete from public.notifications;
+    insert into esito(test, ok) values ('le notifiche non si cancellano', false);
+  exception when others then insert into esito(test, ok) values ('le notifiche non si cancellano', true);
+  end;
+end $$;
+
 -- ---------- membro sospeso ----------
 reset role;
 update public.profiles set disabled_at = now() where user_id = '00000000-0000-0000-0000-0000000000b2';
@@ -218,7 +280,7 @@ set local role anon;
 
 do $$
 begin
-  insert into esito(test, ok) values ('link apre la versione pubblicata', (public.get_shared_plan((select v from ctx where k = 'link'))->'plan'->>'version')::int = 1);
+  insert into esito(test, ok) values ('link apre l''ultima versione pubblicata', (public.get_shared_plan((select v from ctx where k = 'link'))->'plan'->>'version')::int = 2);
   insert into esito(test, ok) values ('token sbagliato non apre nulla', public.get_shared_plan('sbagliato') is null);
   begin
     perform 1 from public.teams;
