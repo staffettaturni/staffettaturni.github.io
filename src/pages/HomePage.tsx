@@ -9,11 +9,13 @@ import { timeLabel } from "@/lib/shifts";
 import { Empty, ErrorText, Field, Loading, Sheet, ShiftChip } from "@/components/ui";
 
 const PRESETS = [
-  { value: "hotel_ristoranti", label: "Hotel e ristoranti", hint: "Ristoranti con colazione, pranzo e cena; regole off, mezza giornata e spezzati già impostate" },
-  { value: "7x24", label: "7 giorni su 7, 24 ore", hint: "Mattina 06-14, Pomeriggio 14-22, Notte 22-06, Reperibilità, Riposo, Ferie" },
-  { value: "pranzo_cena", label: "Pranzo e cena", hint: "Pranzo, Cena, Spezzato; servizi Sala e Cucina" },
-  { value: "negozio", label: "Negozio", hint: "Apertura, Chiusura, Giornata" },
-  { value: "vuoto", label: "Da zero", hint: "Crei tu i turni" },
+  { value: "hotel_ristoranti", cat: "hotel_ristoranti", label: "Hostess", hint: "Ristoranti con colazione, pranzo e cena; regole off, mezza giornata e spezzati già impostate" },
+  { value: "ricevimento", cat: "ricevimento", label: "Ricevimento", hint: "Mattina, pomeriggio e notte; un off a settimana e riposo tra i turni" },
+  { value: "ristorazione", cat: "ristorazione", label: "Ristorazione", hint: "Pranzo, cena e spezzato; sala e cucina; un off a settimana" },
+  { value: "farmacia", cat: "farmacia", label: "Farmacia", hint: "Mattina, pomeriggio, orario spezzato e guardia notturna; un off a settimana" },
+  { value: "7x24", cat: "generico", label: "7 giorni su 7, 24 ore", hint: "Mattina 06-14, Pomeriggio 14-22, Notte 22-06, Reperibilità, Riposo, Ferie" },
+  { value: "negozio", cat: "generico", label: "Negozio", hint: "Apertura, Chiusura, Giornata" },
+  { value: "vuoto", cat: "generico", label: "Da zero", hint: "Crei tu i turni" },
 ];
 
 export default function HomePage() {
@@ -30,9 +32,11 @@ export default function HomePage() {
   });
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
-  const [preset, setPreset] = useState("7x24");
+  const allowed = PRESETS.filter((p) => !profile?.categories || profile.is_superadmin || profile.categories.includes(p.cat));
+  const [preset, setPreset] = useState<string | null>(null);
+  const chosen = preset && allowed.some((p) => p.value === preset) ? preset : allowed[0]?.value ?? "vuoto";
   const create = useMutation({
-    mutationFn: () => createTeam(name.trim(), preset),
+    mutationFn: () => createTeam(name.trim(), chosen),
     onSuccess: (id) => { qc.invalidateQueries({ queryKey: ["teams"] }); setOpen(false); setName(""); nav(`/team/${id}`); },
   });
 
@@ -104,11 +108,11 @@ export default function HomePage() {
         footer={<><button className="btn" onClick={() => setOpen(false)}>Annulla</button>
           <button className="btn btn-primary" disabled={!name.trim() || create.isPending} onClick={() => create.mutate()}>Crea</button></>}>
         <Field label="Nome del team"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Es. Service desk, Ristorante Da Mario" autoFocus /></Field>
-        <span className="label">Come lavora</span>
+        <span className="label">Che tipo di lavoro</span>
         <div className="space-y-2">
-          {PRESETS.map((p) => (
-            <label key={p.value} className={`flex cursor-pointer gap-3 rounded-md border px-3 py-2.5 ${preset === p.value ? "border-ink bg-card" : "border-line"}`}>
-              <input type="radio" name="preset" className="mt-1 accent-[rgb(var(--signal))]" checked={preset === p.value} onChange={() => setPreset(p.value)} />
+          {allowed.map((p) => (
+            <label key={p.value} className={`flex cursor-pointer gap-3 rounded-md border px-3 py-2.5 ${chosen === p.value ? "border-ink bg-card" : "border-line"}`}>
+              <input type="radio" name="preset" className="mt-1 accent-[rgb(var(--signal))]" checked={chosen === p.value} onChange={() => setPreset(p.value)} />
               <span><span className="block text-sm font-medium">{p.label}</span><span className="block text-xs muted">{p.hint}</span></span>
             </label>
           ))}

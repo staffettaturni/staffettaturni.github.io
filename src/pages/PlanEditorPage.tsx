@@ -6,7 +6,7 @@ import clsx from "clsx";
 import type { Assignment, Plan } from "@/types";
 import {
   archivePlan, createShareLink, getPlan, listAssignments, listPeople, listPlans, listRequests, listServices, listShareLinks, listShiftTypes,
-  listTeams, listVersions, publishPlan, revokeShareLink, setCells, updatePlan, type CellWrite,
+  listMemberRequests, listMemberships, listTeams, listVersions, publishPlan, revokeShareLink, setCells, updatePlan, type CellWrite,
 } from "@/data/api";
 import { buildIndex, check as checkRules, findSingles, fitsPart, rulesFor, splitSpread, type Ctx } from "@/lib/rules";
 import { SinglesSheet } from "./plan/SinglesSheet";
@@ -21,6 +21,7 @@ import { personName } from "@/lib/people";
 import { Legend } from "@/components/PublishedView";
 import { appUrl, copyText, shareOrCopy } from "@/components/download";
 import { Confirm, Empty, ErrorText, Field, Loading, Sheet, ShiftChip, Tabs } from "@/components/ui";
+import { useSession } from "@/session";
 
 type Panel = null | "cella" | "ciclo" | "copia" | "pubblica" | "link" | "totali" | "altro" | "esigenze" | "proponi" | "controllo" | "singoli";
 
@@ -69,9 +70,17 @@ export default function PlanEditorPage() {
     return [...active, ...extra];
   }, [people.data, published, assignments.data]);
 
+  // richieste dei membri già accettate dal planner: valgono come esigenze nei giorni di questo piano
+  const memberReqs = useQuery({ queryKey: ["member-requests", teamId], queryFn: () => listMemberRequests(teamId), enabled: !!plan.data });
+  const accepted = useMemo(() => (memberReqs.data ?? []).filter((r) => r.status === "accettata" && plan.data
+    && r.day <= plan.data.end_date && (r.day_to ?? r.day) >= plan.data.start_date), [memberReqs.data, plan.data]);
+  const allRequests = useMemo(() => [...(requests.data ?? []), ...accepted.map((r) => ({
+    kind: r.kind, person_id: r.person_id, shift_type_id: null, day: r.day, day_to: r.day_to, extra: null,
+    note: r.note ? `chiesta dal membro: ${r.note}` : "chiesta dal membro",
+  }))], [requests.data, accepted]);
   const ctx: Ctx | null = useMemo(() => (plan.data && people.data && types.data
-    ? { days: eachDay(plan.data.start_date, plan.data.end_date), people: people.data, slots: types.data, requests: requests.data ?? [], rules }
-    : null), [plan.data, people.data, types.data, requests.data, rules]);
+    ? { days: eachDay(plan.data.start_date, plan.data.end_date), people: people.data, slots: types.data, requests: allRequests, rules }
+    : null), [plan.data, people.data, types.data, allRequests, rules]);
   const issues = useMemo(() => (ctx && assignments.data ? checkRules(ctx, assignments.data) : []), [ctx, assignments.data]);
   const spread = useMemo(() => (ctx && assignments.data ? splitSpread(ctx, assignments.data) : null), [ctx, assignments.data]);
   const singles = useMemo(() => (ctx && assignments.data ? findSingles(ctx, assignments.data) : []), [ctx, assignments.data]);
@@ -113,8 +122,8 @@ export default function PlanEditorPage() {
     setPanel(null);
     if (selecting) { setSelected(new Set()); setSelecting(false); }
   }
-  function applyMany(ids: string[]) {
-    write.mutate(target.map((t) => ({ ...t, shift_type_ids: ids })));
+  function applyMany(ids: string[], third: { shift_type_id: string; note: string } | null = null) {
+    write.mutate(target.map((t) => ({ ...t, shift_type_ids: ids, third })));
     setPanel(null);
     if (selecting) { setSelected(new Set()); setSelecting(false); }
   }
@@ -210,6 +219,8 @@ export default function PlanEditorPage() {
           <CellPicker key={target.map((t) => cellKey(t.person_id, t.day)).join(",")} slots={st} venues={sv}
             initial={target.length === 1 ? list.filter((a) => a.person_id === target[0].person_id && a.day === target[0].day).map((a) => a.shift_type_id) : []}
             hints={target.length === 1 ? hintsFor(target[0].person_id, target[0].day) : new Map()}
+            cap={(people.data?.find((x) => x.id === target[0]?.person_id)?.contract === "part" ? rules.servizi_part : rules.servizi_full)}
+            initialThird={(() => { const a = target.length === 1 ? list.find((x) => x.person_id === target[0].person_id && x.day === target[0].day && x.extra_turn) : undefined; return a ? { shift_type_id: a.shift_type_id, note: a.note ?? "" } : null; })()}
             onSave={applyMany} onClear={() => applyMany([])} />
         ) : (<>
         {sv.length > 0 && (
@@ -235,7 +246,7 @@ export default function PlanEditorPage() {
         </>)}
       </Sheet>
 
-      <RequestsSheet open={panel === "esigenze"} onClose={() => setPanel(null)} plan={p} people={people.data ?? []} slots={st} venues={sv} requests={requests.data ?? []} hotel={hotel} />
+      <RequestsSheet open={panel === "esigenze"} onClose={() => setPanel(null)} plan={p} people={people.data ?? []} slots={st} venues={sv} requests={requests.data ?? []} hotel={hotel} memberRequests={accepted} />
       {ctx && <ProposeSheet open={panel === "proponi"} onClose={() => setPanel(null)} ctx={ctx} current={list} onApply={async (cells) => {
         setPanel(null);
         await write.mutateAsync(cells);
@@ -466,15 +477,28 @@ function LinksSheet({ open, onClose, plan }: { open: boolean; onClose: () => voi
 }
 
 function PublishSheet({ open, onClose, plan, changes, onDone }: { open: boolean; onClose: () => void; plan: Plan; changes: number; onDone: () => void }) {
-  const pub = useMutation({ mutationFn: () => publishPlan(plan.id), onSuccess: () => { onDone(); onClose(); } });
+  const [note, setNote] = useState("");
+  const { profile } = useSession();
+  const members = useQuery({ queryKey: ["memberships", plan.team_id], queryFn: () => listMemberships(plan.team_id), enabled: open });
+  const recipients = (members.data ?? []).filter((m) => m.user_id && m.user_id !== profile?.user_id).length;
+  const pub = useMutation({ mutationFn: () => publishPlan(plan.id, note), onSuccess: () => { setNote(""); onDone(); onClose(); } });
   return (
-    <Confirm open={open} onClose={onClose} title={`Pubblicare la versione ${plan.current_version + 1}?`} confirmLabel="Pubblica"
-      text={<>
+    <Sheet open={open} onClose={onClose} title={`Pubblicare la versione ${plan.current_version + 1}?`}
+      footer={<><button className="btn" onClick={onClose}>Annulla</button><button className="btn btn-primary" disabled={pub.isPending} onClick={() => pub.mutate()}>Pubblica</button></>}>
+      <p className="text-sm">
         {plan.current_version === 0 ? "Il team e chi ha il link vedranno questo piano." : changes === 0 ? "Nessuna casella è cambiata rispetto alla versione pubblicata." : `${changes} ${changes === 1 ? "casella cambiata" : "caselle cambiate"} rispetto alla versione ${plan.current_version}: chi la apre le vede evidenziate.`}
-        <span className="mt-2 block text-xs muted">Le versioni pubblicate restano tutte nello storico e non si modificano.</span>
-        <ErrorText error={pub.error} />
-      </>}
-      onConfirm={() => pub.mutate()} />
+      </p>
+      <p className="mt-2 text-sm">
+        {recipients === 0 ? "Nessun membro con un account da avvisare." : `Riceveranno una notifica ${recipients === 1 ? "1 persona" : `${recipients} persone`}${plan.current_version > 0 ? ", ognuna con i propri giorni cambiati" : ""}.`}
+      </p>
+      <div className="mt-3">
+        <Field label="Nota per il team (facoltativa)" hint="per esempio «Scambio tra Viola e Chantal per malattia»">
+          <textarea className="input min-h-[4.5rem]" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+      </div>
+      <span className="mt-2 block text-xs muted">Le versioni pubblicate restano tutte nello storico e non si modificano. Puoi ripubblicare il piano ogni volta che serve.</span>
+      <ErrorText error={pub.error} />
+    </Sheet>
   );
 }
 

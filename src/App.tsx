@@ -10,6 +10,8 @@ import SharedPage from "./pages/SharedPage";
 import AdminPage from "./pages/AdminPage";
 import { BlockedPage, ChangePasswordPage, MfaSetupPage, MfaVerifyPage } from "./pages/SecurityPages";
 import AccountPage from "./pages/AccountPage";
+import NotificationsPage from "./pages/NotificationsPage";
+import { NotificationBell } from "./components/NotificationBell";
 import LandingPage from "./landing/LandingPage";
 import type { ReactNode } from "react";
 
@@ -32,12 +34,14 @@ function Shell({ children }: { children: ReactNode }) {
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 pt-[env(safe-area-inset-top)]">
           <Link to="/" aria-label="Staffetta, inizio"><Wordmark /></Link>
           {session && (
-            <nav className="hidden gap-6 text-sm sm:flex">
+            <nav className="hidden items-center gap-6 text-sm sm:flex">
               <Link to="/" className={!onAccount && !onAdmin ? "font-semibold text-ink" : "text-sub hover:text-ink"}>Turni e team</Link>
               {sa && <Link to="/admin" className={onAdmin ? "font-semibold text-ink" : "text-sub hover:text-ink"}>Utenti</Link>}
               <Link to="/account" className={onAccount ? "font-semibold text-ink" : "text-sub hover:text-ink"}>Account</Link>
+              <NotificationBell />
             </nav>
           )}
+          {session && <div className="sm:hidden"><NotificationBell /></div>}
         </div>
       </header>
       <main className={`mx-auto max-w-6xl px-4 pt-6 ${session ? "pb-28 sm:pb-16" : "pb-16"}`}>{children}</main>
@@ -91,6 +95,7 @@ export default function App() {
             <Route path="/s/:token" element={<SharedPage />} />
             <Route path="/team/:teamId" element={<Private><TeamPage /></Private>} />
             <Route path="/team/:teamId/piano/:planId" element={<Private><PlanEditorPage /></Private>} />
+            <Route path="/notifiche" element={<Private><NotificationsPage /></Private>} />
             <Route path="/account" element={<Private><AccountPage /></Private>} />
             <Route path="/admin" element={<Private><AdminPage /></Private>} />
             <Route path="*" element={<Navigate to="/" replace />} />

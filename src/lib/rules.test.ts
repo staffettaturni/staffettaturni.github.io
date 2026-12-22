@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Person, PlanRequest, ShiftType } from "@/types";
-import { HOTEL_RULES, check, findSingles, isSplitDay, partOf, propose, spans, summarize, restBetween, splitSpread } from "./rules";
+import { HOTEL_RULES, check, findSingles, isSplitDay, partOf, propose, spans, summarize, restBetween, splitSpread, rulesFor, RULE_FIELDS } from "./rules";
 import { eachDay } from "./dates";
 
 const R = HOTEL_RULES;
@@ -164,5 +164,24 @@ describe("proposta per le hostess", { timeout: 90_000 }, () => {
     const issues = check(ctx, asg);
     expect(issues.some((i) => i.level === "avviso" && i.text.includes("Spezzati non uguali nel periodo"))).toBe(true);
     expect(issues.some((i) => i.text.includes("Spezzati non uguali nel periodo") && i.level === "errore")).toBe(false);
+  });
+
+  it("il terzo turno messo a mano non genera avvisi e si conta a parte", () => {
+    const ctx = { days: eachDay("2027-01-04", "2027-01-05"), people: people(1), slots: SLOTS, requests: [], rules: R };
+    const base = [SC, SP, SD].map((s) => ({ person_id: "p0", day: "2027-01-04", shift_type_id: s.id, service_id: null }));
+    expect(check(ctx, base).some((i) => i.text.includes("ha 3 servizi"))).toBe(true);
+    const flagged = base.map((a, i) => (i === 2 ? { ...a, extra_turn: true } : a));
+    expect(check(ctx, flagged).some((i) => i.text.includes("ha 3 servizi"))).toBe(false);
+    expect(summarize(ctx, flagged)[0].thirds).toBe(1);
+  });
+
+  it("ogni categoria ha le sue regole e i suoi campi", () => {
+    expect(rulesFor("hotel_ristoranti").mezza_giornata).toBe(true);
+    expect(rulesFor("ricevimento")).toMatchObject({ off_settimanale: true, spezzati: false, riposo_ore: 11, servizi_full: 1 });
+    expect(rulesFor("ristorazione").spezzati).toBe(true);
+    expect(rulesFor("farmacia").off_settimanale).toBe(true);
+    expect(rulesFor("farmacia", { riposo_ore: 12 }).riposo_ore).toBe(12);
+    expect(RULE_FIELDS.ricevimento.rules).not.toContain("mezza_giornata");
+    expect(RULE_FIELDS.hotel_ristoranti.params).toContain("servizi_full");
   });
 });

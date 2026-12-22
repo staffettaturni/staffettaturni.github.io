@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import type { Assignment, Person, Plan, PlanRequest, RequestKind, Service, ShiftType } from "@/types";
-import { removeRequest, saveRequest, saveShiftType, type CellWrite } from "@/data/api";
+import type { Assignment, MemberRequest, Person, Plan, PlanRequest, RequestKind, Service, ShiftType } from "@/types";
+import { removeRequest, revokeMemberRequest, saveRequest, saveShiftType, type CellWrite } from "@/data/api";
 import { check, propose, weeksOf, type Ctx, type Issue } from "@/lib/rules";
 import { dayLong, dayShort } from "@/lib/dates";
 import { timeLabel } from "@/lib/shifts";
@@ -18,11 +18,11 @@ const PERSON_KINDS: { v: RequestKind; label: string }[] = [
   { v: "non_disponibile", label: "Non disponibile" },
 ];
 const kindLabel = (k: RequestKind) => PERSON_KINDS.find((x) => x.v === k)?.label ?? (k === "extra" ? "Persone in più" : "Servizio chiuso");
-const range = (r: PlanRequest) => (r.day_to && r.day_to !== r.day ? `${dayShort(r.day)} - ${dayShort(r.day_to)}` : dayShort(r.day));
+const range = (r: { day: string; day_to: string | null }) => (r.day_to && r.day_to !== r.day ? `${dayShort(r.day)} - ${dayShort(r.day_to)}` : dayShort(r.day));
 
 /** Esigenze del piano: del team (persone) e dell'hotel (servizi, eventi). */
-export function RequestsSheet({ open, onClose, plan, people, slots, venues, requests, hotel }: {
-  open: boolean; onClose: () => void; plan: Plan; people: Person[]; slots: ShiftType[]; venues: Service[]; requests: PlanRequest[]; hotel: boolean;
+export function RequestsSheet({ open, onClose, plan, people, slots, venues, requests, hotel, memberRequests = [] }: {
+  open: boolean; onClose: () => void; plan: Plan; people: Person[]; slots: ShiftType[]; venues: Service[]; requests: PlanRequest[]; hotel: boolean; memberRequests?: MemberRequest[];
 }) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<"team" | "hotel">("team");
@@ -35,6 +35,12 @@ export function RequestsSheet({ open, onClose, plan, people, slots, venues, requ
     onSuccess: () => { refresh(); setF({ ...blank, kind: f.kind, person_id: f.person_id }); },
   });
   const del = useMutation({ mutationFn: (id: string) => removeRequest(id), onSuccess: refresh });
+  const [revoking, setRevoking] = useState<MemberRequest | null>(null);
+  const [why, setWhy] = useState("");
+  const revoke = useMutation({
+    mutationFn: () => revokeMemberRequest(revoking!.id, why),
+    onSuccess: () => { setRevoking(null); setWhy(""); qc.invalidateQueries({ queryKey: ["member-requests", plan.team_id] }); qc.invalidateQueries({ queryKey: ["notifications"] }); },
+  });
   const addEvent = useMutation({
     mutationFn: () => saveShiftType({
       team_id: plan.team_id, name: ev.name.trim(), code: "EV", color: "#b5179e", counts_as_work: true,
@@ -124,7 +130,26 @@ export function RequestsSheet({ open, onClose, plan, people, slots, venues, requ
           )}
         </>
       )}
-      <ErrorText error={save.error ?? del.error ?? addEvent.error} />
+      <ErrorText error={save.error ?? del.error ?? addEvent.error ?? revoke.error} />
+      {tab === "team" && memberRequests.length > 0 && (<>
+        <h3 className="h2 mb-2 mt-6">Chieste dai membri e accettate</h3>
+        <ul className="list">
+          {memberRequests.map((r) => (
+            <li key={r.id} className="flex items-center gap-3 px-3 py-2">
+              <span className="min-w-0 flex-1 text-sm">
+                <span className="font-medium">{names.get(r.person_id)}</span>{" · "}{kindLabel(r.kind)}{" · "}<span className="tnum">{range({ day: r.day, day_to: r.day_to })}</span>
+                {r.note && <span className="muted"> · {r.note}</span>}
+              </span>
+              <button className="btn btn-ghost h-8 text-xs" onClick={() => { setWhy(""); setRevoking(r); }}>Togli</button>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-1 text-xs muted">Chi l'ha chiesta riceve una notifica quando la togli.</p>
+      </>)}
+      <Sheet open={!!revoking} onClose={() => setRevoking(null)} title="Togliere la richiesta accettata?"
+        footer={<><button className="btn" onClick={() => setRevoking(null)}>Annulla</button><button className="btn btn-danger" disabled={revoke.isPending} onClick={() => revoke.mutate()}>Togli</button></>}>
+        <Field label="Nota per chi l'aveva chiesta (facoltativa)"><textarea className="input min-h-[4.5rem]" maxLength={200} value={why} onChange={(e) => setWhy(e.target.value)} /></Field>
+      </Sheet>
       <h3 className="h2 mb-2 mt-6">Inserite</h3>
       {mine.length === 0 ? <p className="text-sm muted">Nessuna.</p> : (
         <ul className="list">
@@ -279,11 +304,17 @@ export function ControlSheet({ open, onClose, issues }: { open: boolean; onClose
 }
 
 /** Scelta dei servizi di una casella: si possono mettere più servizi nello stesso giorno. */
-export function CellPicker({ slots, venues, initial, hints, onSave, onClear }: {
-  slots: ShiftType[]; venues: Service[]; initial: string[]; hints: Map<string, string>;
-  onSave: (ids: string[]) => void; onClear: () => void;
+export function CellPicker({ slots, venues, initial, hints, cap, initialThird, onSave, onClear }: {
+  slots: ShiftType[]; venues: Service[]; initial: string[]; hints: Map<string, string>; cap: number;
+  initialThird: { shift_type_id: string; note: string } | null;
+  onSave: (ids: string[], third: { shift_type_id: string; note: string } | null) => void; onClear: () => void;
 }) {
   const [picked, setPicked] = useState<string[]>(initial);
+  const [thirdId, setThirdId] = useState<string | null>(initialThird?.shift_type_id ?? null);
+  const [why, setWhy] = useState(initialThird?.note ?? "");
+  const work = picked.filter((id) => slots.find((s) => s.id === id)?.counts_as_work);
+  const over = work.length > cap;
+  const third = over ? (thirdId && work.includes(thirdId) ? thirdId : work[work.length - 1]) : null;
   const venue = new Map(venues.map((v) => [v.id, v.name]));
   const groups = new Map<string, ShiftType[]>();
   for (const s of slots) { const g = s.service_id ? venue.get(s.service_id) ?? "" : ""; groups.set(g, [...(groups.get(g) ?? []), s]); }
@@ -311,9 +342,19 @@ export function CellPicker({ slots, venues, initial, hints, onSave, onClear }: {
           </div>
         </div>
       ))}
+      {over && (
+        <div className="mb-3 rounded-md border border-signal px-3 py-3">
+          <span className="label">Terzo turno</span>
+          <p className="mb-2 text-sm muted">Sono più dei servizi normali di una giornata: va bene per un'emergenza di servizio. Dimmi quale è il terzo turno e perché; resta segnato e conteggiato a parte.</p>
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {work.map((id) => <button key={id} onClick={() => setThirdId(id)} className={clsx("pick", third === id && "pick-on")}>{slots.find((s) => s.id === id)?.name}</button>)}
+          </div>
+          <input className="input" maxLength={160} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Perché, per esempio: collega malata" />
+        </div>
+      )}
       <div className="sticky bottom-0 -mx-4 flex gap-2 border-t border-line bg-paper px-4 pt-3">
         <button className="btn flex-1" onClick={onClear}>Svuota</button>
-        <button className="btn btn-primary flex-[2]" onClick={() => onSave(picked)}>Salva{picked.length > 1 ? ` (${picked.length} servizi)` : ""}</button>
+        <button className="btn btn-primary flex-[2]" disabled={over && !why.trim()} onClick={() => onSave(picked, third ? { shift_type_id: third, note: why.trim() } : null)}>Salva{picked.length > 1 ? ` (${picked.length} servizi)` : ""}</button>
       </div>
     </>
   );

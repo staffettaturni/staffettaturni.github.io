@@ -11,8 +11,25 @@ export const GENERIC_RULES: TeamRules = {
   copertura: true, off_settimanale: false, mezza_giornata: false, spezzati: false,
   pausa_spezzato: 2, cambio_mattina: "14:00", servizi_full: 1, servizi_part: 1, riposo_ore: 0,
 };
+// Ricevimento, ristorazione e farmacia: un solo servizio al giorno (lo spezzato è un turno a sé), un off a settimana, riposo di 11 ore.
+const BASE_ONE: TeamRules = { ...GENERIC_RULES, off_settimanale: true, riposo_ore: 11 };
+export const RULES_BY_CATEGORY: Record<string, TeamRules> = {
+  hotel_ristoranti: HOTEL_RULES,
+  ricevimento: BASE_ONE,
+  ristorazione: { ...BASE_ONE, spezzati: true, riposo_ore: 10 },
+  farmacia: BASE_ONE,
+  generico: GENERIC_RULES,
+};
+/** Quali regole ha senso mostrare per ogni categoria (le altre restano spente). */
+export const RULE_FIELDS: Record<string, { rules: ("copertura" | "off_settimanale" | "mezza_giornata" | "spezzati")[]; params: ("cambio_mattina" | "pausa_spezzato" | "servizi_full" | "servizi_part")[] }> = {
+  hotel_ristoranti: { rules: ["copertura", "off_settimanale", "mezza_giornata", "spezzati"], params: ["cambio_mattina", "pausa_spezzato", "servizi_full", "servizi_part"] },
+  ricevimento: { rules: ["copertura", "off_settimanale"], params: [] },
+  ristorazione: { rules: ["copertura", "off_settimanale", "spezzati"], params: ["pausa_spezzato"] },
+  farmacia: { rules: ["copertura", "off_settimanale"], params: [] },
+  generico: { rules: ["copertura"], params: [] },
+};
 export function rulesFor(category: string | undefined, saved?: Partial<TeamRules>): TeamRules {
-  return { ...(category === "hotel_ristoranti" ? HOTEL_RULES : GENERIC_RULES), ...(saved ?? {}) };
+  return { ...(RULES_BY_CATEGORY[category ?? "generico"] ?? GENERIC_RULES), ...(saved ?? {}) };
 }
 
 // ---------- orari ----------
@@ -144,10 +161,12 @@ export function check(c: Ctx, assignments: Assignment[]): Issue[] {
   const out: Issue[] = [];
   const byPD = new Map<string, ShiftType[]>();
   const count = new Map<string, number>();
+  const thirds = new Map<string, number>(); // persona|giorno -> servizi messi come terzo turno
   for (const a of assignments) {
     const st = types.get(a.shift_type_id);
     if (!st) continue;
     const k = `${a.person_id}|${a.day}`;
+    if (a.extra_turn && st.counts_as_work) thirds.set(k, (thirds.get(k) ?? 0) + 1);
     byPD.set(k, [...(byPD.get(k) ?? []), st]);
     count.set(`${a.day}|${st.id}`, (count.get(`${a.day}|${st.id}`) ?? 0) + 1);
   }
@@ -175,7 +194,7 @@ export function check(c: Ctx, assignments: Assignment[]): Issue[] {
       for (let i = 0; i < work.length; i++) for (let j = i + 1; j < work.length; j++) {
         if (overlap(spans(work[i]), spans(work[j]))) out.push({ level: "errore", day: d, person_id: p.id, text: `${name}: ${work[i].name} e ${work[j].name} si sovrappongono` });
       }
-      if (work.length > cap) out.push({ level: "avviso", day: d, person_id: p.id, text: `${name} (${p.contract === "part" ? "part time" : "full time"}) ha ${work.length} servizi` });
+      if (work.length - (thirds.get(`${p.id}|${d}`) ?? 0) > cap) out.push({ level: "avviso", day: d, person_id: p.id, text: `${name} (${p.contract === "part" ? "part time" : "full time"}) ha ${work.length} servizi` });
     }
 
     for (const w of weeksOf(c.days)) {
@@ -633,7 +652,7 @@ function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): P
 
 // ---------- riepilogo per persona ----------
 
-export interface PersonSummary { person_id: string; days: number; splits: number; weekends: number; holidays: number; shortRests: number }
+export interface PersonSummary { person_id: string; days: number; splits: number; weekends: number; holidays: number; shortRests: number; thirds: number }
 
 /** Giorni di lavoro, spezzati, weekend e festivi lavorati e riposi corti di ogni persona nel periodo. */
 export function summarize(c: Ctx, assignments: Assignment[]): PersonSummary[] {
@@ -648,6 +667,7 @@ export function summarize(c: Ctx, assignments: Assignment[]): PersonSummary[] {
       if (a.person_id === p.id && t && t.counts_as_work) by.set(a.day, [...(by.get(a.day) ?? []), t]);
     }
     let splits = 0, holidays = 0, shortRests = 0;
+    const thirds = assignments.filter((a) => a.person_id === p.id && a.extra_turn).length;
     const weekends = new Set<string>();
     for (const [d, sts] of by) {
       if (isSplitDay(sts, c.rules)) splits++;
@@ -660,6 +680,6 @@ export function summarize(c: Ctx, assignments: Assignment[]): PersonSummary[] {
         if (g !== null && g < restMin) shortRests++;
       }
     }
-    return { person_id: p.id, days: by.size, splits, weekends: weekends.size, holidays, shortRests };
+    return { person_id: p.id, days: by.size, splits, weekends: weekends.size, holidays, shortRests, thirds };
   });
 }

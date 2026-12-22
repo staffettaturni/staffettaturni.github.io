@@ -1,7 +1,7 @@
 // Unico punto di accesso ai dati: i componenti non usano Supabase direttamente.
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./client";
-import type { Assignment, Person, Plan, PlanRequest, PlanVersion, Service, ShiftType, Snapshot, Team } from "@/types";
+import type { AppNotification, Assignment, MemberRequest, MemberRequestKind, Person, Plan, PlanRequest, PlanVersion, Service, ShiftType, Snapshot, Team } from "@/types";
 
 export type { Session };
 
@@ -24,6 +24,7 @@ function traduci(msg: string): string {
 export interface Profile {
   user_id: string; email: string; display_name: string; is_superadmin: boolean; can_create_teams: boolean;
   must_change_password: boolean; disabled: boolean; plans_somewhere: boolean; needs_mfa: boolean;
+  categories: string[] | null; // categorie di calendario che può creare (null = tutte)
 }
 
 export const auth = {
@@ -82,7 +83,7 @@ export const auth = {
 export interface AdminMembership { team_id: string; team_name: string; role: "planner" | "member"; person_id: string | null }
 export interface AdminUser {
   memberships: AdminMembership[];
-  max_teams: number; max_people: number;
+  max_teams: number; max_people: number; categories: string[] | null;
   user_id: string; email: string; display_name: string; is_superadmin: boolean; can_create_teams: boolean;
   must_change_password: boolean; disabled_at: string | null; last_sign_in_at: string | null; has_mfa: boolean; created_at: string;
 }
@@ -255,7 +256,7 @@ export async function listAssignments(planId: string): Promise<Assignment[]> {
   const out: Assignment[] = [];
   for (let from = 0; ; from += 1000) {
     const page = check(
-      await supabase.from("assignments").select("id, person_id, day, shift_type_id, service_id, note")
+      await supabase.from("assignments").select("id, person_id, day, shift_type_id, service_id, note, extra_turn")
         .eq("plan_id", planId).is("deleted_at", null).order("day").range(from, from + 999),
     ) as Assignment[];
     out.push(...page);
@@ -268,7 +269,7 @@ export async function listAssignments(planId: string): Promise<Assignment[]> {
  * cancellata (logicamente) e la nuova viene inserita. shift_type_id null = svuota.
  */
 /** Una casella (persona e giorno) diventa esattamente l'elenco di turni dato; elenco vuoto = svuota. */
-export interface CellWrite { person_id: string; day: string; shift_type_ids: string[]; service_id?: string | null }
+export interface CellWrite { person_id: string; day: string; shift_type_ids: string[]; service_id?: string | null; third?: { shift_type_id: string; note: string } | null }
 
 export async function setCells(plan: Plan, cells: CellWrite[], current: Assignment[]) {
   if (cells.length === 0) return;
@@ -280,12 +281,17 @@ export async function setCells(plan: Plan, cells: CellWrite[], current: Assignme
     const old = byCell.get(`${c.person_id}|${c.day}`) ?? [];
     const want = [...new Set(c.shift_type_ids)];
     for (const a of old) {
-      const keep = want.includes(a.shift_type_id) && (c.service_id === undefined || (a.service_id ?? null) === (c.service_id ?? null));
+      const isThird = c.third?.shift_type_id === a.shift_type_id;
+      const keep = want.includes(a.shift_type_id) && (c.service_id === undefined || (a.service_id ?? null) === (c.service_id ?? null))
+        && (c.third === undefined || !!a.extra_turn === isThird);
       if (!keep && a.id) toRemove.push(a.id);
     }
     for (const id of want) {
-      const exists = old.some((a) => a.shift_type_id === id && (c.service_id === undefined || (a.service_id ?? null) === (c.service_id ?? null)));
-      if (!exists) toInsert.push({ plan_id: plan.id, team_id: plan.team_id, person_id: c.person_id, day: c.day, shift_type_id: id, service_id: c.service_id ?? null });
+      const isThird = c.third?.shift_type_id === id;
+      const exists = old.some((a) => a.shift_type_id === id && (c.service_id === undefined || (a.service_id ?? null) === (c.service_id ?? null))
+        && (c.third === undefined || !!a.extra_turn === isThird));
+      if (!exists) toInsert.push({ plan_id: plan.id, team_id: plan.team_id, person_id: c.person_id, day: c.day, shift_type_id: id, service_id: c.service_id ?? null,
+        extra_turn: isThird, note: isThird ? c.third!.note.slice(0, 200) : null });
     }
   }
   const now = new Date().toISOString();
@@ -314,8 +320,40 @@ export async function removeRequest(id: string) {
   check(await supabase.from("plan_requests").update({ deleted_at: new Date().toISOString() }).eq("id", id));
 }
 
-export async function publishPlan(planId: string): Promise<number> {
-  return check(await supabase.rpc("publish_plan", { p_plan: planId })) as number;
+export async function publishPlan(planId: string, note?: string): Promise<number> {
+  return check(await supabase.rpc("publish_plan", { p_plan: planId, p_note: note?.trim() || null })) as number;
+}
+
+// ---------- notifiche ----------
+
+export async function listNotifications(): Promise<AppNotification[]> {
+  return check(await supabase.from("notifications").select("id, team_id, kind, title, body, link, read_at, created_at")
+    .order("created_at", { ascending: false }).limit(100)) as AppNotification[];
+}
+
+export async function markNotificationsRead(ids?: string[]) {
+  check(await supabase.rpc("mark_notifications_read", { p_ids: ids ?? null }));
+}
+
+// ---------- richieste dei membri ----------
+
+export async function listMemberRequests(teamId: string): Promise<MemberRequest[]> {
+  return check(await supabase.from("member_requests")
+    .select("id, team_id, person_id, kind, day, day_to, note, status, answer, created_at, decided_at")
+    .eq("team_id", teamId).order("created_at", { ascending: false }).limit(300)) as MemberRequest[];
+}
+
+export async function createMemberRequest(teamId: string, kind: MemberRequestKind, day: string, dayTo: string | null, note: string) {
+  check(await supabase.rpc("create_member_request", { p_team: teamId, p_kind: kind, p_day: day, p_day_to: dayTo || null, p_note: note.trim() || null }));
+}
+export async function answerMemberRequest(id: string, accept: boolean, answer: string) {
+  check(await supabase.rpc("answer_member_request", { p_id: id, p_accept: accept, p_answer: answer.trim() || null }));
+}
+export async function revokeMemberRequest(id: string, answer: string) {
+  check(await supabase.rpc("revoke_member_request", { p_id: id, p_answer: answer.trim() || null }));
+}
+export async function cancelMemberRequest(id: string) {
+  check(await supabase.rpc("cancel_member_request", { p_id: id }));
 }
 
 // ---------- versioni pubblicate ----------

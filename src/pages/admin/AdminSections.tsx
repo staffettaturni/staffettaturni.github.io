@@ -3,12 +3,35 @@ import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminCall, deleteContactRequest, listContactRequests, setRequestHandled, type AdminUser } from "@/data/api";
 import { Confirm, Empty, ErrorText, Field, Loading, Sheet } from "@/components/ui";
+import { CATEGORY_LABEL, type Category } from "@/types";
 
 interface Team { id: string; name: string; owner_id: string | null; max_people: number | null; people: number }
+
+const ALL_CATEGORIES = Object.keys(CATEGORY_LABEL) as Category[];
+
+/** Quali tipi di calendario può creare un utente: tutte spuntate = nessun limite. */
+export function CategoryPicker({ value, onChange }: { value: string[] | null; onChange: (v: string[] | null) => void }) {
+  const on = value ?? ALL_CATEGORIES;
+  const toggle = (c: Category) => {
+    const next = on.includes(c) ? on.filter((x) => x !== c) : [...on, c];
+    onChange(next.length === ALL_CATEGORIES.length ? null : next);
+  };
+  return (
+    <div>
+      <span className="label">Tipi di calendario</span>
+      <div className="flex flex-wrap gap-1.5">
+        {ALL_CATEGORIES.map((c) => <button key={c} type="button" onClick={() => toggle(c)} className={`pick ${on.includes(c) ? "pick-on" : ""}`}>{CATEGORY_LABEL[c]}</button>)}
+      </div>
+      <p className="mt-1 text-xs muted">Può creare solo calendari di questi tipi e vede solo i campi del suo tipo.</p>
+    </div>
+  );
+}
 
 export function LimitsFields({ u, onSave }: { u: AdminUser; onSave: (b: Record<string, unknown>) => void }) {
   const [teams, setTeams] = useState(u.max_teams);
   const [people, setPeople] = useState(u.max_people);
+  const [cats, setCats] = useState<string[] | null>(u.categories ?? null);
+  const changed = teams !== u.max_teams || people !== u.max_people || JSON.stringify(cats) !== JSON.stringify(u.categories ?? null);
   return (
     <section>
       <h2 className="h2 mb-2">Limiti del piano</h2>
@@ -16,7 +39,8 @@ export function LimitsFields({ u, onSave }: { u: AdminUser; onSave: (b: Record<s
         <Field label="Calendari che può creare"><input type="number" min={0} max={500} className="input" value={teams} onChange={(e) => setTeams(Number(e.target.value))} /></Field>
         <Field label="Persone per calendario"><input type="number" min={1} max={1000} className="input" value={people} onChange={(e) => setPeople(Number(e.target.value))} /></Field>
       </div>
-      {(teams !== u.max_teams || people !== u.max_people) && <button className="btn w-full" onClick={() => onSave({ max_teams: teams, max_people: people })}>Salva i limiti</button>}
+      <CategoryPicker value={cats} onChange={setCats} />
+      {changed && <button className="btn mt-3 w-full" onClick={() => onSave({ max_teams: teams, max_people: people, categories: cats })}>Salva i limiti</button>}
     </section>
   );
 }

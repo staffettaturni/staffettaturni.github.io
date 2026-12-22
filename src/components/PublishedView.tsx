@@ -56,6 +56,7 @@ export function PublishedView({ snap, previous, me }: { snap: Snapshot; previous
         )}
       </div>
 
+      {snap.note && <p className="mb-3 rounded-md border border-line px-3 py-2 text-sm"><span className="font-medium">Nota del planner:</span> {snap.note}</p>}
       <Tabs<Mode> value={mode} onChange={setMode} items={[
         ...(person ? [{ value: "persona" as Mode, label: "Turni della persona" }] : []),
         { value: "giorno", label: "Giorno" },

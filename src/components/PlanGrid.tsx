@@ -76,7 +76,12 @@ export function PlanGrid({ days, people, shiftTypes, services, assignments, onCe
                 const s = list[0]?.service_id ? svc.get(list[0].service_id) : undefined;
                 const content = sts.length > 0 ? (
                   <span className="flex flex-col items-center gap-0.5 leading-none">
-                    {sts.map((st) => <ShiftChip key={st.id} code={st.code} color={st.color} wide small={sts.length > 1} />)}
+                    {list.map((a) => { const st = types.get(a.shift_type_id); return st ? (
+                      <span key={a.id ?? st.id} className="relative" title={a.extra_turn ? `Terzo turno${a.note ? `: ${a.note}` : ""}` : undefined}>
+                        <ShiftChip code={st.code} color={st.color} wide small={sts.length > 1} />
+                        {a.extra_turn && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-paper bg-signal" aria-label="Terzo turno" />}
+                      </span>
+                    ) : null; })}
                     {s && sts.length === 1 && <span className="mt-0.5 max-w-[2.4rem] truncate text-[9px] muted">{s.name}</span>}
                   </span>
                 ) : null;

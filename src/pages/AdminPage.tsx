@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminCall, type AdminUser } from "@/data/api";
-import { CalendarsSection, DeleteAccount, LimitsFields, RequestsSection } from "./admin/AdminSections";
+import { CalendarsSection, CategoryPicker, DeleteAccount, LimitsFields, RequestsSection } from "./admin/AdminSections";
 import { useSession } from "@/session";
 import { Credentials } from "@/components/Credentials";
 import { Confirm, ErrorText, Field, Loading, Sheet, Tabs } from "@/components/ui";
@@ -74,7 +74,7 @@ export default function AdminPage() {
 }
 
 function NewUser({ open, teams, onClose, onDone }: { open: boolean; teams: Team[]; onClose: () => void; onDone: () => void }) {
-  const empty = { email: "", display_name: "", kind: "member", team_id: "", role: "member", max_teams: 1, max_people: 20 };
+  const empty = { email: "", display_name: "", kind: "member", team_id: "", role: "member", max_teams: 1, max_people: 20, categories: null as string[] | null };
   const [f, setF] = useState(empty);
   const [creds, setCreds] = useState<Creds | null>(null);
   useEffect(() => { if (open) { setF(empty); setCreds(null); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -83,7 +83,7 @@ function NewUser({ open, teams, onClose, onDone }: { open: boolean; teams: Team[
       email: f.email, display_name: f.display_name,
       is_superadmin: f.kind === "admin", can_create_teams: f.kind !== "member",
       memberships: f.team_id ? [{ team_id: f.team_id, role: f.role }] : [],
-      ...(f.kind === "creator" ? { max_teams: f.max_teams, max_people: f.max_people } : {}),
+      ...(f.kind === "creator" ? { max_teams: f.max_teams, max_people: f.max_people, categories: f.categories } : {}),
     }),
     onSuccess: (r) => { setCreds(r); onDone(); },
   });
@@ -109,6 +109,7 @@ function NewUser({ open, teams, onClose, onDone }: { open: boolean; teams: Team[
           <div className="grid grid-cols-2 gap-2">
             <Field label="Calendari che può creare"><input type="number" min={0} max={500} className="input" value={f.max_teams} onChange={(e) => setF({ ...f, max_teams: Number(e.target.value) })} /></Field>
             <Field label="Persone per calendario"><input type="number" min={1} max={1000} className="input" value={f.max_people} onChange={(e) => setF({ ...f, max_people: Number(e.target.value) })} /></Field>
+            <div className="col-span-2"><CategoryPicker value={f.categories} onChange={(v) => setF({ ...f, categories: v })} /></div>
           </div>
         )}
         {teams.length > 0 && (

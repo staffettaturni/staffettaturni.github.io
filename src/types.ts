@@ -1,6 +1,11 @@
 export type Role = "planner" | "member";
 
-export type Category = "generico" | "hotel_ristoranti";
+export type Category = "generico" | "hotel_ristoranti" | "ricevimento" | "ristorazione" | "farmacia";
+
+/** Nome mostrato all'utente; «hotel_ristoranti» è la categoria delle hostess. */
+export const CATEGORY_LABEL: Record<Category, string> = {
+  hotel_ristoranti: "Hostess", ricevimento: "Ricevimento", ristorazione: "Ristorazione", farmacia: "Farmacia", generico: "Generico",
+};
 
 export interface TeamRules {
   copertura: boolean;          // tutti i servizi coperti
@@ -104,6 +109,7 @@ export interface Assignment {
   shift_type_id: string;
   service_id: string | null;
   note?: string | null;
+  extra_turn?: boolean;        // terzo turno, messo a mano per un'esigenza di servizio
 }
 
 /** Contenuto immutabile di una versione pubblicata (formato 1). */
@@ -112,6 +118,7 @@ export interface Snapshot {
   team: { id: string; name: string };
   category?: Category;          // dalla versione del 22/12/2026
   rules?: Partial<TeamRules>;
+  note?: string | null;         // nota del planner a questa pubblicazione
   plan: { id: string; name: string; start_date: string; end_date: string; version: number };
   people: Pick<Person, "id" | "first_name" | "last_name">[];
   shift_types: ShiftType[];
@@ -126,4 +133,32 @@ export interface PlanVersion {
   version: number;
   snapshot: Snapshot;
   published_at: string;
+}
+
+export type MemberRequestKind = "off" | "ferie" | "solo_mattina" | "solo_pomeriggio" | "non_disponibile";
+export type MemberRequestStatus = "in_attesa" | "accettata" | "rifiutata" | "annullata" | "revocata";
+
+export interface MemberRequest {
+  id: string;
+  team_id: string;
+  person_id: string;
+  kind: MemberRequestKind;
+  day: string;
+  day_to: string | null;
+  note: string | null;
+  status: MemberRequestStatus;
+  answer: string | null;
+  created_at: string;
+  decided_at: string | null;
+}
+
+export interface AppNotification {
+  id: string;
+  team_id: string | null;
+  kind: "piano" | "richiesta" | "esito";
+  title: string;
+  body: string;
+  link: string | null;
+  read_at: string | null;
+  created_at: string;
 }

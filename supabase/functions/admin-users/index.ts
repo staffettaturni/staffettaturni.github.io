@@ -19,6 +19,14 @@ function cors(origin: string | null) {
   };
 }
 
+const CATEGORIES = ["generico", "hotel_ristoranti", "ricevimento", "ristorazione", "farmacia"];
+// null = tutte le categorie; altrimenti solo quelle indicate
+function cleanCategories(v: unknown): string[] | null {
+  if (v === null) return null;
+  if (!Array.isArray(v) || v.some((x) => !CATEGORIES.includes(x))) throw new Fail("Categoria non valida");
+  return [...new Set(v as string[])];
+}
+
 class Fail extends Error {
   constructor(msg: string, public status = 400) { super(msg); }
 }
@@ -173,6 +181,7 @@ Deno.serve(async (req) => {
         onlySa();
         const acc = await createAccount(body.email, body.display_name, me.id, { can_create_teams: !!body.can_create_teams, is_superadmin: !!body.is_superadmin });
         if (body.max_teams !== undefined) await admin.from("profiles").update({ max_teams: limit(body.max_teams, 0, 500), max_people: limit(body.max_people, 1, 1000) }).eq("user_id", acc.user_id);
+        if (body.categories !== undefined) await admin.from("profiles").update({ categories: cleanCategories(body.categories) }).eq("user_id", acc.user_id);
         for (const m of (body.memberships ?? []) as { team_id: string; role: string }[]) await setMembership(m.team_id, acc.user_id, m.role, null, me.id);
         return reply(acc);
       }
@@ -199,6 +208,7 @@ Deno.serve(async (req) => {
         }
         if (body.max_teams !== undefined) patch.max_teams = limit(body.max_teams, 0, 500);
         if (body.max_people !== undefined) patch.max_people = limit(body.max_people, 1, 1000);
+        if (body.categories !== undefined) patch.categories = cleanCategories(body.categories);
         const { error } = await admin.from("profiles").update(patch).eq("user_id", body.user_id);
         if (error) throw new Fail(error.message);
         return reply({ ok: true });
