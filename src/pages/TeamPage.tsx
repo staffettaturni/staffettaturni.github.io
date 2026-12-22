@@ -1,8 +1,9 @@
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft } from "lucide-react";
-import { listTeams } from "@/data/api";
-import { Loading, Tabs } from "@/components/ui";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, Pencil } from "lucide-react";
+import { listTeams, renameTeam } from "@/data/api";
+import { ErrorText, Field, Loading, Sheet, Tabs } from "@/components/ui";
 import PlansTab from "./team/PlansTab";
 import PeopleTab from "./team/PeopleTab";
 import ShiftTypesTab from "./team/ShiftTypesTab";
@@ -19,6 +20,9 @@ type Tab = "piani" | "pubblicati" | "richieste" | "storico" | "persone" | "turni
 export default function TeamPage() {
   const { teamId = "" } = useParams();
   const teams = useQuery({ queryKey: ["teams"], queryFn: listTeams });
+  const qc = useQueryClient();
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const rename = useMutation({ mutationFn: (n: string) => renameTeam(teamId, n.trim()), onSuccess: () => { qc.invalidateQueries({ queryKey: ["teams"] }); setRenaming(null); } });
   const team = teams.data?.find((t) => t.id === teamId);
   const planner = team?.role === "planner";
   // la scheda aperta sta nell'indirizzo (?tab=…): così i link delle notifiche funzionano anche a pagina già aperta
@@ -37,7 +41,16 @@ export default function TeamPage() {
   return (
     <div>
       <Link to="/" className="mb-2 inline-flex items-center gap-1 text-sm muted hover:text-ink"><ChevronLeft size={16} /> Team</Link>
-      <h1 className="h1 mb-3">{team.name}</h1>
+      <div className="mb-3 flex items-center gap-2">
+        <h1 className="h1">{team.name}</h1>
+        {planner && <button className="btn btn-ghost h-8 w-8 p-0" aria-label="Cambia il nome del team" title="Cambia il nome" onClick={() => setRenaming(team.name)}><Pencil size={15} /></button>}
+      </div>
+      <Sheet open={renaming !== null} onClose={() => setRenaming(null)} title="Nome del team"
+        footer={<><button className="btn" onClick={() => setRenaming(null)}>Annulla</button>
+          <button className="btn btn-primary" disabled={!renaming?.trim() || rename.isPending} onClick={() => rename.mutate(renaming!)}>Salva</button></>}>
+        <Field label="Nome"><input className="input" value={renaming ?? ""} maxLength={80} autoFocus onChange={(e) => setRenaming(e.target.value)} /></Field>
+        <ErrorText error={rename.error} />
+      </Sheet>
       <Tabs<Tab> value={current} onChange={setTab} items={planner ? [
         { value: "piani", label: "Piani" },
         { value: "persone", label: "Persone" },
