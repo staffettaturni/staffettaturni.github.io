@@ -5,7 +5,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@6.10.1";
 
 const ORIGINS = ["https://staffettaturni.github.io", "http://localhost:5173"];
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const EMAIL = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
+const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
@@ -21,10 +22,12 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: h });
   const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...h, "Content-Type": "application/json" } });
   try {
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return reply({ error: "Richiesta non valida." }, 400);
     if (body.website) return reply({ ok: true }); // campo trappola: lo compilano solo i robot
-    const email = String(body.email ?? "").trim().toLowerCase();
-    const message = String(body.message ?? "").trim();
+    if (typeof body.email !== "string" || typeof body.message !== "string") return reply({ error: "Richiesta non valida." }, 400);
+    const email = body.email.trim().toLowerCase();
+    const message = body.message.trim();
     if (!EMAIL.test(email) || email.length > 254) return reply({ error: "Controlla l'indirizzo mail." }, 400);
     if (message.length < 5 || message.length > 2000) return reply({ error: "Scrivi il messaggio (da 5 a 2000 caratteri)." }, 400);
 
@@ -32,9 +35,13 @@ Deno.serve(async (req) => {
     const since = new Date(Date.now() - 3600_000).toISOString();
     const mine = await db.from("contact_requests").select("id", { count: "exact", head: true }).eq("email", email).gte("created_at", since);
     const all = await db.from("contact_requests").select("id", { count: "exact", head: true }).gte("created_at", since);
-    if ((mine.count ?? 0) >= 3 || (all.count ?? 0) >= 30) return reply({ error: "Troppe richieste, riprova più tardi." }, 429);
+    // e 5 l'ora per origine (si salva solo un'impronta dell'indirizzo, non l'indirizzo)
+    const ip = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim();
+    const ipHash = ip ? hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`staffetta|${ip}`))).slice(0, 32) : null;
+    const byIp = ipHash ? await db.from("contact_requests").select("id", { count: "exact", head: true }).eq("ip_hash", ipHash).gte("created_at", since) : { count: 0 };
+    if ((mine.count ?? 0) >= 3 || (byIp.count ?? 0) >= 5 || (all.count ?? 0) >= 30) return reply({ error: "Troppe richieste, riprova più tardi." }, 429);
 
-    const { data, error } = await db.from("contact_requests").insert({ email, message }).select("id").single();
+    const { data, error } = await db.from("contact_requests").insert({ email, message, ip_hash: ipHash }).select("id").single();
     if (error) throw new Error(error.message);
 
     const user = Deno.env.get("GMAIL_USER"), pass = Deno.env.get("GMAIL_APP_PASSWORD")?.replace(/\s/g, "");
