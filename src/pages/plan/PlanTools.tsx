@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import type { Assignment, Person, Plan, PlanRequest, RequestKind, Service, ShiftType } from "@/types";
 import { removeRequest, saveRequest, saveShiftType, type CellWrite } from "@/data/api";
-import { check, propose, type Ctx, type Issue } from "@/lib/rules";
+import { check, propose, summarize, weeksOf, type Ctx, type Issue } from "@/lib/rules";
 import { dayLong, dayShort } from "@/lib/dates";
 import { timeLabel } from "@/lib/shifts";
 import { personName } from "@/lib/people";
@@ -149,7 +149,11 @@ export function ProposeSheet({ open, onClose, ctx, current, onApply }: {
 }) {
   const [mode, setMode] = useState<"vuote" | "tutto">("vuote");
   const [busy, setBusy] = useState(false);
-  const [res, setRes] = useState<null | { list: Assignment[]; issues: Issue[]; uncovered: number; splits: number }>(null);
+  const [res, setRes] = useState<null | { list: Assignment[]; issues: Issue[]; uncovered: number; splits: number; ctx: Ctx }>(null);
+  const [riposo, setRiposo] = useState<number | null>(null);
+  const [heavy, setHeavy] = useState<string[]>([]);
+  const weeks = weeksOf(ctx.days);
+  const riposoOre = riposo ?? ctx.rules.riposo_ore ?? 0;
   const ids = new Set(ctx.people.map((p) => p.id));
   const noRules = ctx.slots.every((s) => s.min_staff == null);
 
@@ -158,8 +162,9 @@ export function ProposeSheet({ open, onClose, ctx, current, onApply }: {
     setTimeout(() => {
       const fixed = mode === "vuote" ? current.filter((a) => ids.has(a.person_id)) : [];
       const tries = Math.max(4, Math.round(12 * 7 / Math.max(7, ctx.days.length)));
-      const r = propose(ctx, fixed, tries);
-      setRes({ list: r.assignments, issues: check(ctx, r.assignments), uncovered: r.uncovered.reduce((n, u) => n + u.missing, 0), splits: r.splits });
+      const c2: Ctx = { ...ctx, rules: { ...ctx.rules, riposo_ore: riposoOre }, heavyWeeks: heavy };
+      const r = propose(c2, fixed, tries);
+      setRes({ list: r.assignments, issues: check(c2, r.assignments), uncovered: r.uncovered.reduce((n, u) => n + u.missing, 0), splits: r.splits, ctx: c2 });
       setBusy(false);
     }, 30);
   }
@@ -202,6 +207,23 @@ export function ProposeSheet({ open, onClose, ctx, current, onApply }: {
               </label>
             ))}
           </div>
+          <h3 className="label mt-4">Riposo tra un giorno e l'altro</h3>
+          <div className="flex flex-wrap gap-1.5">
+            {([[0, "Non conta"], [10, "10 ore"], [11, "11 ore"], [12, "12 ore"]] as const).map(([h, l]) => (
+              <button key={h} onClick={() => setRiposo(h)} className={clsx("pick", riposoOre === h && "pick-on")}>{l}</button>
+            ))}
+          </div>
+          <p className="mt-1 text-xs muted">Parte dal valore del team; qui lo cambi solo per questo piano.</p>
+          {weeks.length > 1 && (<>
+            <h3 className="label mt-4">Settimane pesanti</h3>
+            <div className="flex flex-wrap gap-1.5">
+              {weeks.map((w) => (
+                <button key={w[0]} onClick={() => setHeavy(heavy.includes(w[0]) ? heavy.filter((x) => x !== w[0]) : [...heavy, w[0]])}
+                  className={clsx("pick", heavy.includes(w[0]) && "pick-on")}>{dayShort(w[0])} - {dayShort(w[w.length - 1])}</button>
+              ))}
+            </div>
+            <p className="mt-1 text-xs muted">In una settimana pesante riposo e spezzati contano di più: la proposta tutela chi lavora, purché la copertura resti garantita.</p>
+          </>)}
         </>
       ) : (
         <div className="space-y-3">
@@ -210,6 +232,7 @@ export function ProposeSheet({ open, onClose, ctx, current, onApply }: {
             <Stat n={res.splits} label="spezzati" />
             <Stat n={warns.length} label={warns.length === 1 ? "avviso" : "avvisi"} />
           </div>
+          <SummaryTable ctx={res.ctx} assignments={res.list} />
           <IssueList issues={[...errors, ...warns]} people={ctx.people} />
         </div>
       )}
@@ -295,3 +318,35 @@ export function CellPicker({ slots, venues, initial, hints, onSave, onClear }: {
   );
 }
 
+
+/** Per persona: giorni di lavoro, spezzati, weekend e festivi lavorati, riposi corti. */
+export function SummaryTable({ ctx, assignments }: { ctx: Ctx; assignments: Assignment[] }) {
+  const rows = summarize(ctx, assignments);
+  const rest = (ctx.rules.riposo_ore ?? 0) > 0;
+  const worst = (k: "splits" | "weekends" | "holidays") => Math.max(...rows.map((x) => x[k]));
+  const by = new Map(ctx.people.map((p) => [p.id, p]));
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm tnum">
+        <thead>
+          <tr className="border-b border-line text-left text-xs muted">
+            <th className="py-1.5 pr-3 font-medium">Persona</th><th className="px-2 text-right font-medium">Giorni</th><th className="px-2 text-right font-medium">Spezzati</th>
+            <th className="px-2 text-right font-medium">Weekend</th><th className="px-2 text-right font-medium">Festivi</th>{rest && <th className="px-2 text-right font-medium">Riposi corti</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((x) => (
+            <tr key={x.person_id} className="border-b border-line/60">
+              <td className="py-1.5 pr-3">{personName(by.get(x.person_id)!)}</td>
+              <td className="px-2 text-right">{x.days}</td>
+              <td className={clsx("px-2 text-right", x.splits > 0 && x.splits === worst("splits") && "font-medium")}>{x.splits}</td>
+              <td className={clsx("px-2 text-right", x.weekends > 0 && x.weekends === worst("weekends") && "font-medium")}>{x.weekends}</td>
+              <td className={clsx("px-2 text-right", x.holidays > 0 && x.holidays === worst("holidays") && "font-medium")}>{x.holidays}</td>
+              {rest && <td className={clsx("px-2 text-right", x.shortRests > 0 && "text-signal")}>{x.shortRests}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

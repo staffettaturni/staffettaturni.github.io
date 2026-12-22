@@ -128,3 +128,11 @@ describe("calendario .ics", () => {
     expect(ics.endsWith("END:VCALENDAR\r\n")).toBe(true);
   });
 });
+
+import { holidaysIn } from "./holidays";
+describe("festività", () => {
+  it("Pasquetta e fisse", () => {
+    const h = holidaysIn(["2026-04-06", "2026-04-07", "2027-03-29", "2026-12-25", "2026-12-24"]);
+    expect([...h].sort()).toEqual(["2026-04-06", "2026-12-25", "2027-03-29"]);
+  });
+});

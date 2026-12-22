@@ -1,14 +1,15 @@
 import type { Assignment, DayPart, Person, PlanRequest, ShiftType, TeamRules } from "@/types";
 import { addDays, eachDay, parseDay } from "./dates";
 import { hhmm } from "./time";
+import { holidaysIn } from "./holidays";
 
 export const HOTEL_RULES: TeamRules = {
   copertura: true, off_settimanale: true, mezza_giornata: true, spezzati: true,
-  pausa_spezzato: 2, cambio_mattina: "15:00", servizi_full: 2, servizi_part: 1,
+  pausa_spezzato: 2, cambio_mattina: "15:00", servizi_full: 2, servizi_part: 1, riposo_ore: 10,
 };
 export const GENERIC_RULES: TeamRules = {
   copertura: true, off_settimanale: false, mezza_giornata: false, spezzati: false,
-  pausa_spezzato: 2, cambio_mattina: "14:00", servizi_full: 1, servizi_part: 1,
+  pausa_spezzato: 2, cambio_mattina: "14:00", servizi_full: 1, servizi_part: 1, riposo_ore: 0,
 };
 export function rulesFor(category: string | undefined, saved?: Partial<TeamRules>): TeamRules {
   return { ...(category === "hotel_ristoranti" ? HOTEL_RULES : GENERIC_RULES), ...(saved ?? {}) };
@@ -91,6 +92,8 @@ export interface Ctx {
   slots: ShiftType[];          // tutti i tipi di turno del team
   requests: PlanRequest[];
   rules: TeamRules;
+  /** Primo giorno delle settimane «pesanti»: lì riposo e spezzati contano il doppio. */
+  heavyWeeks?: string[];
 }
 
 const expand = (r: PlanRequest) => (r.day_to && r.day_to > r.day ? eachDay(r.day, r.day_to) : [r.day]);
@@ -255,6 +258,14 @@ export function findSingles(c: Ctx, assignments: Assignment[]): Single[] {
 
 export interface ProposeResult { assignments: Assignment[]; uncovered: { day: string; shift_type_id: string; missing: number }[]; splits: number }
 
+
+/** Minuti di riposo tra l'ultimo servizio di un giorno e il primo del giorno dopo (null se uno dei due è libero). */
+export function restBetween(prev: ShiftType[], next: ShiftType[]): number | null {
+  const a = prev.flatMap((x) => spans(x)), b = next.flatMap((x) => spans(x));
+  if (a.length === 0 || b.length === 0) return null;
+  return 1440 + Math.min(...b.map((x) => x[0])) - Math.max(...a.map((x) => x[1]));
+}
+
 function rng(seed: number) {
   return () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
 }
@@ -265,7 +276,7 @@ function rng(seed: number) {
  * prima la copertura, poi il riposo a mezza giornata intorno all'off, poi meno spezzati e divisi in modo uguale.
  */
 export function propose(c: Ctx, fixed: Assignment[], tries = 12, seed = 20261220): ProposeResult {
-  let best: { res: ProposeResult & { half: number; imbalance: number; under: number; spread: number }; score: number } | null = null;
+  let best: { res: ProposeResult & { half: number; imbalance: number; under: number; spread: number; rest: number; planImb: number }; score: number } | null = null;
   const rand = rng(seed);
   for (let t = 0; t < tries; t++) {
     const res = once(c, fixed, rand, t === 0 ? 0 : 1);
@@ -276,12 +287,12 @@ export function propose(c: Ctx, fixed: Assignment[], tries = 12, seed = 20261220
   return { assignments, uncovered, splits };
 }
 
-function scoreOf(res: ProposeResult & { half: number; imbalance: number; under: number; spread: number }): number {
+function scoreOf(res: ProposeResult & { half: number; imbalance: number; under: number; spread: number; rest: number; planImb: number }): number {
   const miss = res.uncovered.reduce((n, u) => n + u.missing, 0);
-  return miss * 1000 + res.half * 60 + res.imbalance * 80 + res.splits * 25 + res.under * 3 + res.spread;
+  return miss * 1000 + res.half * 60 + res.imbalance * 80 + res.planImb * 90 + res.rest * 45 + res.splits * 25 + res.under * 3 + res.spread;
 }
 
-function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): ProposeResult & { half: number; imbalance: number; under: number; spread: number } {
+function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): ProposeResult & { half: number; imbalance: number; under: number; spread: number; rest: number; planImb: number } {
   const r = c.rules;
   const ix = buildIndex(c);
   const slots = ix.workSlots;
@@ -450,7 +461,17 @@ function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): P
     return sts.every((x) => !p.excluded_shift_types?.includes(x.id) && fitsPart(x, part, r))
       && sts.filter((x) => x.counts_as_work).length <= cap(p);
   };
+  const dayset = new Set(c.days);
+  const restMin = (r.riposo_ore ?? 0) * 60;
+  const shortRest = (pid: string, d: string) => {
+    const n = addDays(d, 1);
+    if (!restMin || !dayset.has(n)) return 0;
+    const g = restBetween(day.get(`${pid}|${d}`) ?? [], day.get(`${pid}|${n}`) ?? []);
+    return g !== null && g < restMin ? 1 : 0;
+  };
+  const heavy = new Set(c.heavyWeeks ?? []);
   const weekScore = (w: string[]) => {
+    const hw = heavy.has(w[0]) ? 2 : 1;
     let v = 0;
     const perSplit: number[] = [];
     for (const p of c.people) {
@@ -460,10 +481,11 @@ function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): P
         load += sts.length;
         if (isSplitDay(sts, r)) sp++;
         v += sts.reduce((n, x) => n + halfRule(p, d, x), 0) * 60;
+        v += shortRest(p.id, d) * 40 * hw;
         if (allowed(p, d) !== "nessuna" && sts.length < cap(p)) v += 3;
       }
       if (p.contract !== "part") perSplit.push(sp);
-      v += sp * sp * 6; // meglio pochi spezzati a testa che tanti a una sola persona
+      v += sp * sp * 6 * hw; // meglio pochi spezzati a testa che tanti a una sola persona
       v += load * load * 0.3;
     }
     if (r.spezzati && perSplit.length > 1) v += Math.max(0, Math.max(...perSplit) - Math.min(...perSplit) - 1) * 80;
@@ -539,21 +561,91 @@ function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): P
     if (per.length > 1) imbalance += Math.max(0, Math.max(...per) - Math.min(...per) - 1);
   }
 
+  // 4b. spezzati uguali su tutto il periodo: scambi di giornata tra chi ne ha di più e chi meno,
+  // senza rompere l'equilibrio già raggiunto nella settimana
+  let planImb = 0;
+  if (r.spezzati && full.length > 1) {
+    const total = (p: Person) => c.days.filter((d) => isSplitDay(day.get(`${p.id}|${d}`) ?? [], r)).length;
+    const weekWide = (w: string[]) => {
+      const per = full.map((p) => w.filter((d) => isSplitDay(day.get(`${p.id}|${d}`) ?? [], r)).length);
+      return Math.max(...per) - Math.min(...per);
+    };
+    for (let guard = 0; guard < 60; guard++) {
+      const per = full.map((p) => ({ p, n: total(p) })).sort((a, b) => b.n - a.n);
+      if (per[0].n - per[per.length - 1].n <= 1) break;
+      let done = false;
+      for (const hi of per.filter((x) => x.n === per[0].n)) {
+        for (const lo of [...per].reverse().filter((x) => x.n <= per[0].n - 2)) {
+          for (const d of c.days) {
+            const A = day.get(`${hi.p.id}|${d}`) ?? [], B = day.get(`${lo.p.id}|${d}`) ?? [];
+            if (!isSplitDay(A, r) || isSplitDay(B, r) || B.length === 0) continue;
+            if (fixedSet.has(`${hi.p.id}|${d}`) || fixedSet.has(`${lo.p.id}|${d}`)) continue;
+            if (!fits(lo.p, d, A) || !fits(hi.p, d, B)) continue;
+            const w = weeksOf(c.days).find((x) => x.includes(d))!;
+            const before = weekWide(w);
+            day.set(`${hi.p.id}|${d}`, B); day.set(`${lo.p.id}|${d}`, A);
+            if (weekWide(w) > Math.max(1, before)) { day.set(`${hi.p.id}|${d}`, A); day.set(`${lo.p.id}|${d}`, B); continue; }
+            done = true; break;
+          }
+          if (done) break;
+        }
+        if (done) break;
+      }
+      if (!done) break;
+    }
+    const tot = full.map(total);
+    planImb = Math.max(0, Math.max(...tot) - Math.min(...tot) - 1);
+  }
+
   for (const [k, sts] of day) {
     if (sts.length === 0) continue;
     const [pid, d] = k.split("|");
     for (const st of sts) out.push({ person_id: pid, day: d, shift_type_id: st.id, service_id: fixed.find((a) => a.person_id === pid && a.day === d && a.shift_type_id === st.id)?.service_id ?? null });
   }
-  let splits = 0, half = 0, under = 0, spread = 0;
+  let splits = 0, half = 0, under = 0, spread = 0, rest = 0;
   for (const p of c.people) {
     let sp = 0;
     for (const d of c.days) {
       const sts = day.get(`${p.id}|${d}`) ?? [];
       if (isSplitDay(sts, r)) { splits++; sp++; }
       half += sts.reduce((n, x) => n + halfRule(p, d, x), 0);
+      rest += shortRest(p.id, d);
       if (allowed(p, d) !== "nessuna" && sts.length < cap(p)) under++;
     }
     spread += sp * sp;
   }
-  return { assignments: out, uncovered, splits, half, imbalance, under, spread };
+  return { assignments: out, uncovered, splits, half, imbalance, under, spread, rest, planImb };
+}
+
+// ---------- riepilogo per persona ----------
+
+export interface PersonSummary { person_id: string; days: number; splits: number; weekends: number; holidays: number; shortRests: number }
+
+/** Giorni di lavoro, spezzati, weekend e festivi lavorati e riposi corti di ogni persona nel periodo. */
+export function summarize(c: Ctx, assignments: Assignment[]): PersonSummary[] {
+  const types = new Map(c.slots.map((s) => [s.id, s]));
+  const hol = holidaysIn(c.days);
+  const dayset = new Set(c.days);
+  const restMin = (c.rules.riposo_ore ?? 0) * 60;
+  return c.people.map((p) => {
+    const by = new Map<string, ShiftType[]>();
+    for (const a of assignments) {
+      const t = types.get(a.shift_type_id);
+      if (a.person_id === p.id && t && t.counts_as_work) by.set(a.day, [...(by.get(a.day) ?? []), t]);
+    }
+    let splits = 0, holidays = 0, shortRests = 0;
+    const weekends = new Set<string>();
+    for (const [d, sts] of by) {
+      if (isSplitDay(sts, c.rules)) splits++;
+      if (hol.has(d)) holidays++;
+      const wd = isoWeekday(d);
+      if (wd >= 6) weekends.add(addDays(d, wd === 6 ? 0 : -1));
+      const n = addDays(d, 1);
+      if (restMin && dayset.has(n) && by.has(n)) {
+        const g = restBetween(sts, by.get(n)!);
+        if (g !== null && g < restMin) shortRests++;
+      }
+    }
+    return { person_id: p.id, days: by.size, splits, weekends: weekends.size, holidays, shortRests };
+  });
 }

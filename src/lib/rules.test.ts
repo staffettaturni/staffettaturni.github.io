@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Person, PlanRequest, ShiftType } from "@/types";
-import { HOTEL_RULES, check, findSingles, isSplitDay, partOf, propose, spans } from "./rules";
+import { HOTEL_RULES, check, findSingles, isSplitDay, partOf, propose, spans, summarize, restBetween } from "./rules";
 import { eachDay } from "./dates";
 
 const R = HOTEL_RULES;
@@ -128,5 +128,31 @@ describe("proposta per le hostess", { timeout: 90_000 }, () => {
         expect(check(more, added).filter((i) => i.level === "errore" || (i.person_id === s.person_id && i.day === s.day))).toEqual([]);
       }
     }
+  });
+
+  it("su due settimane gli spezzati sono uguali per tutti anche nel totale", () => {
+    const days = eachDay("2027-01-04", "2027-01-17");
+    const ctx = { days, people: people(8), slots: SLOTS, requests: [], rules: R };
+    const res = propose(ctx, [], 4);
+    const tot = summarize(ctx, res.assignments).map((x) => x.splits);
+    expect(Math.max(...tot) - Math.min(...tot)).toBeLessThanOrEqual(1);
+  });
+
+  it("il riposo tra i turni: con «non conta» non peggiora, con 10 ore i riposi corti non aumentano", () => {
+    const ctx = { days: WEEK, people: people(9), slots: SLOTS, requests: [], rules: R };
+    const con = summarize(ctx, propose(ctx, []).assignments).reduce((n, x) => n + x.shortRests, 0);
+    const off = { ...ctx, rules: { ...R, riposo_ore: 0 } };
+    const senza = summarize({ ...off, rules: R }, propose(off, []).assignments).reduce((n, x) => n + x.shortRests, 0);
+    expect(con).toBeLessThanOrEqual(senza);
+  });
+
+  it("restBetween e riepilogo di weekend e festivi", () => {
+    expect(restBetween([SD], [SC])).toBe(480);
+    expect(restBetween([SD], [])).toBeNull();
+    const days = eachDay("2026-12-24", "2026-12-28");
+    const ctx = { days, people: people(1), slots: SLOTS, requests: [], rules: R };
+    const asg = ["2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28"].map((day) => ({ person_id: "p0", day, shift_type_id: SC.id, service_id: null }));
+    const [x] = summarize(ctx, asg);
+    expect(x).toMatchObject({ days: 4, weekends: 1, holidays: 2 });
   });
 });

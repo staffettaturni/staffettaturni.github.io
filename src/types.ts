@@ -11,6 +11,7 @@ export interface TeamRules {
   cambio_mattina: string;      // "HH:MM": prima è mattina, dopo è pomeriggio
   servizi_full: number;        // servizi al giorno di un full time
   servizi_part: number;        // servizi al giorno di un part time
+  riposo_ore: number;          // ore di riposo tra un giorno e il successivo (0 = non conta)
 }
 
 export interface TeamSettings { rules?: Partial<TeamRules> }

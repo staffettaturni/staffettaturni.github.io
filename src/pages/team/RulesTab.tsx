@@ -48,7 +48,15 @@ export default function RulesTab({ team }: { team: Team }) {
         <Rule k="copertura" title="Tutti i servizi coperti" text="Ogni servizio aperto deve avere almeno le persone indicate nella scheda Servizi, più quelle in più chieste nelle esigenze." />
         <Rule k="off_settimanale" title="Un giorno off a settimana" text="Si lavora 6 giorni su 7. Le ferie non contano come off." />
         <Rule k="mezza_giornata" title="Mezza giornata prima e dopo l'off" text={`Il giorno prima dell'off si lavora solo di mattina (entro le ${r.cambio_mattina}), il giorno dopo solo dal pomeriggio: così l'off diventa quasi due giorni.`} />
-        <Rule k="spezzati" title="Spezzati solo se servono, uguali per tutti" text="La proposta evita gli spezzati; se non se ne può fare a meno li divide in modo uguale nella settimana tra i full time." />
+        <Rule k="spezzati" title="Spezzati solo se servono, uguali per tutti" text="La proposta evita gli spezzati; se non se ne può fare a meno li divide in modo uguale tra i full time, nella settimana e su tutto il periodo." />
+      </div>
+
+      <h2 className="h2 mb-2 mt-6">Riposo tra un giorno e l'altro</h2>
+      <p className="mb-2 text-sm muted">La proposta cerca di non far chiudere la sera e riaprire la mattina dopo. È una preferenza, non un divieto: se il servizio non lo permette resta com'è e te lo segnala.</p>
+      <div className="mb-6 flex flex-wrap gap-1.5">
+        {([[0, "Non conta"], [10, "Almeno 10 ore"], [11, "Almeno 11 ore"], [12, "Almeno 12 ore"]] as const).map(([h, l]) => (
+          <button key={h} onClick={() => set({ riposo_ore: h })} className={clsx("pick", (r.riposo_ore ?? 0) === h && "pick-on")}>{l}</button>
+        ))}
       </div>
 
       <h2 className="h2 mb-2 mt-6">Parametri</h2>

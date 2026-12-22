@@ -10,7 +10,7 @@ import {
 } from "@/data/api";
 import { buildIndex, check as checkRules, findSingles, fitsPart, rulesFor, type Ctx } from "@/lib/rules";
 import { SinglesSheet } from "./plan/SinglesSheet";
-import { CellPicker, ControlSheet, ProposeSheet, RequestsSheet } from "./plan/PlanTools";
+import { CellPicker, ControlSheet, ProposeSheet, RequestsSheet, SummaryTable } from "./plan/PlanTools";
 import { addDays, daysBetween, dayLong, dayShort, eachDay, todayRome } from "@/lib/dates";
 import { cellKey, diffCells } from "@/lib/diff";
 import { fillCycle, suggestedShift } from "@/lib/cycle";
@@ -188,6 +188,13 @@ export default function PlanEditorPage() {
           <Legend snap={{ shift_types: st }} />
           {solo.size > 0 && <p className="mt-2 text-xs text-signal">Riquadro rosso tratteggiato: full time con un turno solo.</p>}
           {write.isPending && <p className="mt-2 text-xs muted">Salvataggio…</p>}
+          {ctx && list.length > 0 && (
+            <details className="mt-6">
+              <summary className="cursor-pointer text-sm font-medium">Carico di ognuno nel periodo</summary>
+              <div className="mt-2"><SummaryTable ctx={{ ...ctx, people: visiblePeople }} assignments={list} /></div>
+              <p className="mt-2 text-xs muted">Il weekend conta una volta se si lavora sabato o domenica. I festivi sono quelli nazionali. In grassetto chi ne ha di più.</p>
+            </details>
+          )}
         </>
       )}
 

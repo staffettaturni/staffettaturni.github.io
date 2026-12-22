@@ -55,3 +55,12 @@
 ## D-21 Turni singoli e rinforzi (20/12/2026, Martina)
 - Nessun rinforzo di default. Le full time con un turno solo, quando un secondo è possibile, sono segnate in rosso nella griglia.
 - Dopo la proposta si apre «Chi ha un turno solo»: si sceglie il servizio per ciascuna, oppure si lascia. Ogni scelta aggiunge il turno e un'esigenza «persone in più» per quel giorno.
+
+## D-22 Proposta a misura di persona (22/12/2026, Martina)
+La proposta mette al primo posto la vita delle persone, ma sempre dopo la copertura minima. Pochi controlli, niente impostazioni complicate.
+- **Riposo tra un giorno e l'altro** (non conta / 10 / 11 / 12 ore): preferenza, non divieto. Valore di base nelle Regole del team (hotel: 10), cambiabile per il singolo piano nella schermata «Proponi».
+- **Settimane pesanti**: si segnano nella schermata «Proponi»; in quelle settimane riposo e spezzati pesano il doppio. Non si salvano: valgono per quella proposta.
+- **Spezzati uguali** tra i full time nella settimana e su tutto il periodo (differenza al massimo 1).
+- **Carico di ognuno** in fondo al piano (giorni, spezzati, weekend, festivi, riposi corti) e dentro il risultato della proposta. Weekend = sabato o domenica lavorati (conta una volta); festivi = nazionali italiani con Pasquetta.
+- Scartati su indicazione di Martina: tetto ai giorni consecutivi, rotazione dei weekend, settimane pesanti di fila.
+- Le richieste approvate sono vincoli; il planner può toglierle (pulsante «Togli» nelle Esigenze).
