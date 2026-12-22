@@ -16,16 +16,20 @@ const PERSON_KINDS: { v: RequestKind; label: string }[] = [
   { v: "solo_mattina", label: "Solo mattina" },
   { v: "solo_pomeriggio", label: "Solo pomeriggio" },
   { v: "non_disponibile", label: "Non disponibile" },
+  { v: "non_reperibile", label: "Non disponibile alla reperibilità" },
 ];
 const kindLabel = (k: RequestKind) => PERSON_KINDS.find((x) => x.v === k)?.label ?? (k === "extra" ? "Persone in più" : "Servizio chiuso");
 const range = (r: { day: string; day_to: string | null }) => (r.day_to && r.day_to !== r.day ? `${dayShort(r.day)} - ${dayShort(r.day_to)}` : dayShort(r.day));
 
 /** Esigenze del piano: del team (persone) e dell'hotel (servizi, eventi). */
-export function RequestsSheet({ open, onClose, plan, people, slots, venues, requests, hotel, memberRequests = [] }: {
-  open: boolean; onClose: () => void; plan: Plan; people: Person[]; slots: ShiftType[]; venues: Service[]; requests: PlanRequest[]; hotel: boolean; memberRequests?: MemberRequest[];
+export function RequestsSheet({ open, onClose, plan, people, slots, venues, requests, hotel, farmacia = false, memberRequests = [] }: {
+  farmacia?: boolean; open: boolean; onClose: () => void; plan: Plan; people: Person[]; slots: ShiftType[]; venues: Service[]; requests: PlanRequest[]; hotel: boolean; memberRequests?: MemberRequest[];
 }) {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"team" | "hotel">("team");
+  const [tabAsked, setTab] = useState<"team" | "hotel">("team");
+  const tab = farmacia ? "team" : tabAsked;
+  // in farmacia «non disponibile» è solo per la reperibilità; negli altri team la voce non c'è
+  const kinds = PERSON_KINDS.filter((k) => (farmacia ? k.v !== "non_disponibile" : k.v !== "non_reperibile"));
   const blank = { kind: "off" as RequestKind, person_id: "", shift_type_id: "", day: plan.start_date, day_to: "", extra: 1, note: "" };
   const [f, setF] = useState(blank);
   const [ev, setEv] = useState({ name: "", day: plan.start_date, start: "18:00", end: "23:00", staff: 1, venue: "" });
@@ -63,7 +67,7 @@ export function RequestsSheet({ open, onClose, plan, people, slots, venues, requ
 
   return (
     <Sheet open={open} onClose={onClose} title="Esigenze di questo piano" wide>
-      <Tabs value={tab} onChange={setTab} items={[{ value: "team", label: "Del team" }, { value: "hotel", label: hotel ? "Dell'hotel" : "Del servizio" }]} />
+      {!farmacia && <Tabs value={tab} onChange={setTab} items={[{ value: "team", label: "Del team" }, { value: "hotel", label: hotel ? "Dell'hotel" : "Del servizio" }]} />}
       {tab === "team" ? (
         <>
           <p className="mb-3 text-sm muted">Off chiesti, ferie e impegni di questa settimana. Gli impegni fissi (es. «il lunedì solo mattina») vanno nella scheda della persona: valgono per tutti i piani.</p>
@@ -75,7 +79,7 @@ export function RequestsSheet({ open, onClose, plan, people, slots, venues, requ
             </Field>
             <Field label="Esigenza">
               <select className="input" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as RequestKind })}>
-                {PERSON_KINDS.map((k) => <option key={k.v} value={k.v}>{k.label}</option>)}
+                {kinds.map((k) => <option key={k.v} value={k.v}>{k.label}</option>)}
               </select>
             </Field>
           </div>

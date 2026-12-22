@@ -149,7 +149,18 @@ function fitsPart(blocks: Block[], part: string, ls: number): boolean {
   return blocks.every(([s]) => s >= ls);
 }
 
+/** Giorni in cui la persona ha detto «non disponibile alla reperibilità». */
+function noCallSet(c: FCtx): Set<string> {
+  const out = new Set<string>();
+  for (const r of c.requests) {
+    if (r.kind !== "non_reperibile" || !r.person_id) continue;
+    for (const d of c.days) if (d >= r.day && d <= (r.day_to ?? r.day)) out.add(`${r.person_id}|${d}`);
+  }
+  return out;
+}
+
 export function checkFarmacia(c: FCtx, assignments: Assignment[], types: ShiftType[]): Issue[] {
+  const noCall = noCallSet(c);
   const s = c.settings, info = dayInfoMap(assignments, types), out: Issue[] = [];
   const ls = toMin(s.lunch_from);
   const name = new Map(c.people.map((p) => [p.id, [p.first_name, p.last_name].filter(Boolean).join(" ")]));
@@ -177,6 +188,7 @@ export function checkFarmacia(c: FCtx, assignments: Assignment[], types: ShiftTy
     for (const d of c.days) {
       const x = infoOf(info, p.id, d);
       const a = allowed(p.id, d);
+      if (x.onCall && noCall.has(`${p.id}|${d}`)) out.push({ level: "errore", day: d, person_id: p.id, text: `${nm}: non è disponibile alla reperibilità` });
       if (x.hours > 0 && !fitsPart(x.blocks, a.part, ls)) {
         out.push({ level: "errore", day: d, person_id: p.id, text: `${nm}: ${a.why || "non disponibile"}${a.part === "nessuna" ? "" : ` (${a.part})`}, ma lavora ${rangeLabel(x.blocks)}` });
       }
@@ -247,6 +259,7 @@ export function proposeFarmacia(c: FCtx, fixed: Assignment[], types: ShiftType[]
   const s = c.settings, o = toMin(s.open), cl = toMin(s.close), ls = toMin(s.lunch_from);
   const finfo = dayInfoMap(fixed, types);
   const allowed = allowedPart(c);
+  const noCall = noCallSet(c);
   const pats = patternsFor(s);
   const nSlots = Math.max(0, Math.floor((cl - o) / 30));
   const need: number[][] = []; // per giorno, per mezz'ora
@@ -360,7 +373,7 @@ export function proposeFarmacia(c: FCtx, fixed: Assignment[], types: ShiftType[]
   for (const [k, v] of finfo) if (v.onCall) { onCall.set(k, true); const pid = k.split("|")[0]; count.set(pid, (count.get(pid) ?? 0) + 1); }
   c.days.forEach((d, di) => {
     if ([...finfo].some(([k, v]) => v.onCall && k.endsWith(`|${d}`))) return;
-    const cands = c.people.filter((p) => allowed(p.id, d).part !== "nessuna" && (p.weekly_hours ?? 1) > 0);
+    const cands = c.people.filter((p) => allowed(p.id, d).part !== "nessuna" && (p.weekly_hours ?? 1) > 0 && !noCall.has(`${p.id}|${d}`));
     if (cands.length === 0) return;
     const pick = [...cands].sort((a, b) => (count.get(a.id)! - count.get(b.id)!) || (last.get(a.id)! - last.get(b.id)!))[0];
     onCall.set(`${pick.id}|${d}`, true);

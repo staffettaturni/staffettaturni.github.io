@@ -94,10 +94,52 @@ export function FarmaciaWeek({ days, people, assignments, types, settings, onCel
                 </tr>
               </tbody>
             </table>
+            <Coverage week={week} people={people} info={info} settings={settings} />
           </div>
         );
       })}
-      <p className="text-xs muted">Le ore sono dalla prima all'ultima «x» di ogni blocco, come sul foglio. A destra le ore della settimana contro il contratto: in rosso se mancano o avanzano.</p>
+    </div>
+  );
+}
+
+/** Sotto la tabella: per ogni giorno e mezz'ora quante persone ci sono; rosso dove sono meno del minimo. */
+function Coverage({ week, people, info, settings }: { week: string[]; people: FPerson[]; info: Map<string, DayInfo>; settings: FarmaciaSettings }) {
+  const o = toMin(settings.open), c = toMin(settings.close);
+  const hours: number[] = [];
+  for (let t = Math.ceil(o / 60) * 60; t < c; t += 60) hours.push(t);
+  const rows = week.map((d) => ({ d, open: settings.open_days.includes(((new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7) + 1), cov: coverageOf(d, people, info, settings) }));
+  const missing = rows.reduce((n, r) => n + r.cov.filter((s) => s.n < s.need).length, 0);
+  return (
+    <div className="border-t border-line px-2 py-3">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-xs font-medium">Persone in farmacia</span>
+        <span className={clsx("text-xs", missing > 0 ? "text-signal" : "muted")}>{missing === 0 ? "Tutti gli orari di apertura sono coperti" : `${missing} ${missing === 1 ? "mezz'ora scoperta" : "mezz'ore scoperte"} rispetto al minimo`}</span>
+      </div>
+      <div className="overflow-x-auto">
+        <div className="min-w-[560px]">
+          <div className="grid grid-cols-[3.5rem_1fr] gap-x-2 text-[11px]">
+            <div />
+            <div className="relative h-4">
+              {hours.map((t) => <span key={t} className="absolute -translate-x-1/2 mono tnum muted" style={{ left: `${((t - o) / (c - o)) * 100}%` }}>{t / 60}</span>)}
+            </div>
+            {rows.map((r) => (
+              <div key={r.d} className="contents">
+                <span className="py-0.5 capitalize muted">{weekdayShort(r.d)} <span className="mono tnum">{r.d.slice(8)}</span></span>
+                {r.open ? (
+                  <div className="my-0.5 flex h-5">
+                    {r.cov.map((s) => (
+                      <span key={s.t} title={`${shortTime(s.t)}–${shortTime(s.t + 30)}: ${s.n} ${s.n === 1 ? "persona" : "persone"}`}
+                        className={clsx("flex flex-1 items-center justify-center border-r border-paper mono tnum",
+                          s.n === 0 ? "bg-signal text-white" : s.n < s.need ? "bg-signal/25 text-signal" : "bg-ink/[0.07]")}>{s.n}</span>
+                    ))}
+                  </div>
+                ) : <span className="my-0.5 flex h-5 items-center rounded bg-ink/[0.04] px-2 muted">chiuso</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <p className="mt-2 text-xs muted">Rosso: meno persone del minimo ({settings.min_people}; nella pausa pranzo {settings.min_lunch}).</p>
     </div>
   );
 }
@@ -294,7 +336,7 @@ export function FarmaciaProposeSheet({ open, onClose, ctx, current, types, onApp
         : <><button className="btn" onClick={onClose}>Annulla</button><button className="btn btn-primary" disabled={busy || ctx.people.length === 0} onClick={run}>{busy ? "Sto preparando…" : "Prepara la proposta"}</button></>}>
       {!res ? (
         <>
-          <p className="mb-3 text-sm muted">Preparo gli orari di ognuno dalla prima all'ultima «x»: prima che la farmacia non resti mai vuota e che ci siano almeno {ctx.settings.min_people} persone (una sola nella pausa pranzo), poi le ore di contratto di ciascuno, né più né meno, poi il riposo tra un giorno e l'altro e gli spezzati divisi in modo uguale. Rispetto ferie, riposi e disponibilità. Assegno anche la reperibilità a giro. Con gli stessi dati la proposta è sempre la stessa; niente è pubblicato finché non premi Pubblica.</p>
+          <p className="mb-3 text-sm muted">Preparo gli orari di ognuno: prima che la farmacia non resti mai vuota e che ci siano almeno {ctx.settings.min_people} persone (una sola nella pausa pranzo), poi le ore di contratto di ciascuno, né più né meno, poi il riposo tra un giorno e l'altro e gli spezzati divisi in modo uguale. Rispetto ferie, riposi e disponibilità. Assegno anche la reperibilità a giro. Con gli stessi dati la proposta è sempre la stessa; niente è pubblicato finché non premi Pubblica.</p>
           <div className="mb-4 space-y-2">
             {([["vuote", "Tieni gli orari già messi e riempi il resto"], ["tutto", "Rifai tutto il piano da capo"]] as const).map(([v, l]) => (
               <label key={v} className={clsx("flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2.5 text-sm", mode === v ? "border-ink" : "border-line")}>

@@ -11,7 +11,7 @@ const CAT_TEXT: Record<Category, string> = {
   hotel_ristoranti: "Servizi per ristorante (colazione, pranzo, cena), un giorno off a settimana, mezza giornata prima e dopo l'off, spezzati solo se servono.",
   ricevimento: "Turni di mattina, pomeriggio e notte, un giorno off a settimana, riposo tra un giorno e l'altro.",
   ristorazione: "Pranzo e cena, spezzati solo se servono e uguali per tutti, un giorno off a settimana.",
-  farmacia: "Orari liberi per ognuno, a una o due fasce, dalla prima all'ultima «x». Ore di contratto a settimana per persona, copertura minima, reperibilità a giro.",
+  farmacia: "Orari liberi per ognuno, a una o due fasce. Ore di contratto a settimana per persona, copertura minima, reperibilità a giro.",
   generico: "Turni liberi, un turno per persona al giorno, solo i conteggi.",
 };
 
@@ -47,7 +47,7 @@ export default function RulesTab({ team }: { team: Team }) {
 
       {farm && (<>
         <h2 className="h2 mb-2">Apertura e copertura</h2>
-        <p className="mb-2 text-sm muted">La farmacia è aperta dalla prima all'ultima «x» del foglio. Il piano segnala le mezz'ore in cui ci sono meno persone del minimo; nessuno in farmacia è sempre un errore.</p>
+        <p className="mb-2 text-sm muted">Il piano segnala le mezz'ore in cui ci sono meno persone del minimo; nessuno in farmacia è sempre un errore.</p>
         <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Field label="Apre"><input type="time" step={1800} className="input" value={f.open} onChange={(e) => { setF({ ...f, open: e.target.value }); setSaved(false); }} /></Field>
           <Field label="Chiude"><input type="time" step={1800} className="input" value={f.close} onChange={(e) => { setF({ ...f, close: e.target.value }); setSaved(false); }} /></Field>

@@ -107,3 +107,18 @@ describe("farmacia: proposta", { timeout: 60_000 }, () => {
     expect(asg.some((x) => x.person_id === "Ornella" && x.day === WEEK[2])).toBe(false);
   });
 });
+
+describe("farmacia: non disponibile alla reperibilità", { timeout: 60_000 }, () => {
+  const requests = PEOPLE.slice(0, 4).map((p) => ({ kind: "non_reperibile" as const, person_id: p.id, shift_type_id: null, day: WEEK[2], day_to: null, extra: null, note: null }));
+  const ctx = { days: WEEK, people: PEOPLE, requests, settings: S, riposo_ore: 0 };
+  it("la proposta non assegna la reperibilità a chi non può", () => {
+    const cells = proposeFarmacia(ctx, [], types);
+    const call = cells.filter((c) => c.onCall && c.day === WEEK[2]);
+    expect(call.map((c) => c.person_id)).toEqual(["Cinzia"]);
+  });
+  it("il controllo segnala chi è reperibile pur avendo detto di no", () => {
+    const a: Assignment[] = [{ person_id: "Ornella", day: WEEK[2], shift_type_id: "r", service_id: null }];
+    const issues = checkFarmacia(ctx, a, [...types, { ...T, id: "r", name: "Reperibile", code: "R", counts_as_work: false }]);
+    expect(issues.some((i) => i.level === "errore" && i.text.includes("reperibilità") && i.person_id === "Ornella")).toBe(true);
+  });
+});

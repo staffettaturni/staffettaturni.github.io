@@ -282,7 +282,7 @@ export default function PlanEditorPage() {
       })()}
       {farm && fctx && <FarmaciaProposeSheet open={panel === "proponi"} onClose={() => setPanel(null)} ctx={fctx} current={list} types={st}
         onApply={(cells) => { writeFarm.mutate(cells.map((c) => ({ person_id: c.person_id, day: c.day, blocks: c.blocks, onCall: c.onCall, kind: c.kind }))); setPanel(null); }} />}
-      <RequestsSheet open={panel === "esigenze"} onClose={() => setPanel(null)} plan={p} people={people.data ?? []} slots={st} venues={sv} requests={requests.data ?? []} hotel={hotel} memberRequests={accepted} />
+      <RequestsSheet open={panel === "esigenze"} onClose={() => setPanel(null)} plan={p} people={people.data ?? []} slots={st} venues={sv} requests={requests.data ?? []} hotel={hotel} farmacia={farm} memberRequests={accepted} />
       {!farm && ctx && <ProposeSheet open={panel === "proponi"} onClose={() => setPanel(null)} ctx={ctx} current={list} onApply={async (cells) => {
         setPanel(null);
         await write.mutateAsync(cells);
