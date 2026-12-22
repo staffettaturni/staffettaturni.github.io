@@ -143,3 +143,27 @@ describe("farmacia: settimane di turno, festivi, reperibilità facoltativa", { t
     expect(cells.some((c) => c.onCall)).toBe(false);
   });
 });
+
+describe("farmacia: persone in pausa pranzo, minimo e massimo", { timeout: 60_000 }, () => {
+  const ctx = { days: WEEK, people: PEOPLE, requests: [], settings: { ...S, min_lunch: 1, max_lunch: 1 }, riposo_ore: 0 };
+  const apply = (cells: ReturnType<typeof proposeFarmacia>): Assignment[] => cells.filter((x) => x.blocks.length > 0).map((x) => ({
+    person_id: x.person_id, day: x.day, shift_type_id: "t", service_id: null,
+    start_time: x.blocks[0] ? `${String(Math.floor(x.blocks[0][0] / 60)).padStart(2, "0")}:${String(x.blocks[0][0] % 60).padStart(2, "0")}` : null,
+    end_time: x.blocks[0] ? `${String(Math.floor(x.blocks[0][1] / 60)).padStart(2, "0")}:${String(x.blocks[0][1] % 60).padStart(2, "0")}` : null,
+    start_time2: x.blocks[1] ? `${String(Math.floor(x.blocks[1][0] / 60)).padStart(2, "0")}:${String(x.blocks[1][0] % 60).padStart(2, "0")}` : null,
+    end_time2: x.blocks[1] ? `${String(Math.floor(x.blocks[1][1] / 60)).padStart(2, "0")}:${String(x.blocks[1][1] % 60).padStart(2, "0")}` : null,
+  }));
+  it("con minimo 1 e massimo 1 il controllo segnala chi è in più", () => {
+    const two: Assignment[] = ["Ornella", "Antonio"].map((p) => ({ person_id: p, day: WEEK[0], shift_type_id: "t", service_id: null, start_time: "13:00", end_time: "17:00", start_time2: null, end_time2: null }));
+    const issues = checkFarmacia(ctx, two, types).filter((i) => i.day === WEEK[0] && /al massimo 1/.test(i.text));
+    expect(issues.length).toBeGreaterThan(0);
+  });
+  it("la proposta tiene una sola persona nella pausa pranzo", () => {
+    const asg = apply(proposeFarmacia(ctx, [], types));
+    const info = dayInfoMap(asg, types);
+    const lunch = WEEK.flatMap((d) => coverageOf(d, PEOPLE, info, ctx.settings).filter((x) => x.t >= toMin("14:00") && x.t < toMin("16:00")));
+    const over = lunch.filter((x) => x.n > 1).length;
+    expect(over).toBe(0);
+    expect(lunch.filter((x) => x.n === 0).length).toBe(0);
+  });
+});

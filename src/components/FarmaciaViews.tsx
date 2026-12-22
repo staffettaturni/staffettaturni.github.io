@@ -130,7 +130,7 @@ function Coverage({ week, people, info, settings }: { week: string[]; people: FP
                     {r.cov.map((s) => (
                       <span key={s.t} title={`${shortTime(s.t)}–${shortTime(s.t + 30)}: ${s.n} ${s.n === 1 ? "persona" : "persone"}`}
                         className={clsx("flex flex-1 items-center justify-center border-r border-paper mono tnum",
-                          s.n === 0 ? "bg-signal text-white" : s.n < s.need ? "bg-signal/25 text-signal" : "bg-ink/[0.07]")}>{s.n}</span>
+                          s.n === 0 ? "bg-signal text-white" : s.n < s.need ? "bg-signal/25 text-signal" : s.n > s.max ? "bg-ink text-paper" : "bg-ink/[0.07]")}>{s.n}</span>
                     ))}
                   </div>
                 ) : <span className="my-0.5 flex h-5 items-center rounded bg-ink/[0.04] px-2 muted">chiuso</span>}
@@ -139,7 +139,7 @@ function Coverage({ week, people, info, settings }: { week: string[]; people: FP
           </div>
         </div>
       </div>
-      <p className="mt-2 text-xs muted">Rosso: meno persone del minimo ({settings.min_people}; nella pausa pranzo {settings.min_lunch}).</p>
+      <p className="mt-2 text-xs muted">Rosso: meno persone del minimo ({settings.min_people}; nella pausa pranzo da {settings.min_lunch} a {settings.max_lunch}). Scuro: più persone del massimo in pausa pranzo.</p>
     </div>
   );
 }
@@ -184,11 +184,11 @@ export function FarmaciaDay({ day, people, assignments, types, settings, onPerso
           <div className="relative my-1 flex h-7">
             {cov.map((s) => (
               <span key={s.t} className={clsx("flex flex-1 items-center justify-center border-r border-paper text-[11px] mono tnum",
-                s.n === 0 && s.need > 0 ? "bg-signal text-white" : s.n < s.need ? "bg-signal/25 text-signal" : "bg-ink/[0.07]")}>{s.n}</span>
+                s.n === 0 && s.need > 0 ? "bg-signal text-white" : s.n < s.need ? "bg-signal/25 text-signal" : s.n > s.max ? "bg-ink text-paper" : "bg-ink/[0.07]")}>{s.n}</span>
             ))}
           </div>
         </div>
-        <p className="mt-2 text-xs muted">Fascia rosata: pausa pranzo ({settings.lunch_from}–{settings.lunch_to}). In basso le persone presenti ogni mezz'ora: rosso se mancano rispetto al minimo ({settings.min_people}; nella pausa {settings.min_lunch}).</p>
+        <p className="mt-2 text-xs muted">Fascia rosata: pausa pranzo ({settings.lunch_from}–{settings.lunch_to}). In basso le persone presenti ogni mezz'ora: rosso se mancano rispetto al minimo ({settings.min_people}; nella pausa da {settings.min_lunch} a {settings.max_lunch}), scuro se sono più del massimo.</p>
       </div>
     </div>
   );

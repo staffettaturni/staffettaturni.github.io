@@ -54,7 +54,8 @@ export default function RulesTab({ team }: { team: Team }) {
           <Field label="Pausa pranzo dalle"><input type="time" step={1800} className="input" value={f.lunch_from} onChange={(e) => { setF({ ...f, lunch_from: e.target.value }); setSaved(false); }} /></Field>
           <Field label="alle"><input type="time" step={1800} className="input" value={f.lunch_to} onChange={(e) => { setF({ ...f, lunch_to: e.target.value }); setSaved(false); }} /></Field>
           <Field label="Persone in farmacia" hint="negli orari normali, di solito 2"><input type="number" min={1} max={10} className="input" value={f.min_people} onChange={(e) => { setF({ ...f, min_people: Number(e.target.value) }); setSaved(false); }} /></Field>
-          <Field label="Persone durante la pausa pranzo" hint="quante lavorano tra le due ore sopra"><input type="number" min={1} max={10} className="input" value={f.min_lunch} onChange={(e) => { setF({ ...f, min_lunch: Number(e.target.value) }); setSaved(false); }} /></Field>
+          <Field label="Pausa pranzo: persone minime" hint="almeno quante tra le due ore sopra"><input type="number" min={1} max={10} className="input" value={f.min_lunch} onChange={(e) => { const v = Number(e.target.value); setF({ ...f, min_lunch: v, max_lunch: Math.max(f.max_lunch, v) }); setSaved(false); }} /></Field>
+          <Field label="Pausa pranzo: persone massime" hint="minimo 1 e massimo 1 = una sola persona"><input type="number" min={f.min_lunch} max={10} className="input" value={f.max_lunch} onChange={(e) => { const v = Number(e.target.value); setF({ ...f, max_lunch: Math.max(v, f.min_lunch) }); setSaved(false); }} /></Field>
         </div>
         <label className="mb-4 flex cursor-pointer gap-3 rounded-lg border border-line px-3 py-3">
           <input type="checkbox" className="mt-1" checked={f.reperibilita} onChange={(e) => { setF({ ...f, reperibilita: e.target.checked }); setSaved(false); }} />

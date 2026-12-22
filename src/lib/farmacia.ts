@@ -15,17 +15,21 @@ export interface FarmaciaSettings {
   lunch_to: string;
   min_people: number;  // persone minime a farmacia aperta
   min_lunch: number;   // persone minime nella pausa pranzo
+  max_lunch: number;   // persone massime nella pausa pranzo (se uguale al minimo, ne va messa esattamente quella)
   open_days: number[]; // 1 = lunedì … 7 = domenica
   reperibilita: boolean; // la farmacia gestisce la reperibilità?
   duty_days?: string[];  // giorni delle settimane «di turno» del piano (non si salva nelle regole)
 }
 
 export const FARMACIA_DEFAULT: FarmaciaSettings = {
-  open: "08:30", close: "20:30", lunch_from: "14:00", lunch_to: "16:00", min_people: 2, min_lunch: 1, open_days: [1, 2, 3, 4, 5, 6], reperibilita: true,
+  open: "08:30", close: "20:30", lunch_from: "14:00", lunch_to: "16:00", min_people: 2, min_lunch: 1, max_lunch: 1, open_days: [1, 2, 3, 4, 5, 6], reperibilita: true,
 };
 
 export function farmaciaSettings(saved?: Partial<FarmaciaSettings> | null): FarmaciaSettings {
-  return { ...FARMACIA_DEFAULT, ...(saved ?? {}) };
+  const m = { ...FARMACIA_DEFAULT, ...(saved ?? {}) };
+  // le regole salvate prima del massimo non lo hanno: si parte dal minimo; il massimo non scende mai sotto il minimo
+  const max = saved?.max_lunch ?? Math.max(m.min_lunch, FARMACIA_DEFAULT.max_lunch);
+  return { ...m, max_lunch: Math.max(max, m.min_lunch) };
 }
 
 /** Aperta in quel giorno? Nelle settimane di turno sempre; altrimenti nei giorni di apertura, esclusi i festivi. */
@@ -90,7 +94,7 @@ export const infoOf = (m: Map<string, DayInfo>, pid: string, d: string): DayInfo
 
 // ---------- copertura ----------
 
-export interface Slot { t: number; n: number; need: number }
+export interface Slot { t: number; n: number; need: number; max: number }
 
 /** Quante persone ci sono in ogni mezz'ora di apertura, e quante ne servono. */
 export function coverageOf(day: string, people: { id: string }[], info: Map<string, DayInfo>, s: FarmaciaSettings): Slot[] {
@@ -100,7 +104,7 @@ export function coverageOf(day: string, people: { id: string }[], info: Map<stri
   for (let t = o; t + 30 <= c; t += 30) {
     let n = 0;
     for (const p of people) for (const [bs, be] of infoOf(info, p.id, day).blocks) if (bs <= t && t + 30 <= be) { n++; break; }
-    out.push({ t, n, need: !open ? 0 : t >= ls && t < le ? s.min_lunch : s.min_people });
+    out.push({ t, n, need: !open ? 0 : t >= ls && t < le ? s.min_lunch : s.min_people, max: open && t >= ls && t < le ? s.max_lunch : 99 });
   }
   return out;
 }
@@ -192,6 +196,19 @@ export function checkFarmacia(c: FCtx, assignments: Assignment[], types: ShiftTy
     }
   }
 
+  // troppe persone nella pausa pranzo (oltre il massimo)
+  for (const d of c.days) {
+    if (!isOpenDay(d, s)) continue;
+    const over = coverageOf(d, c.people, info, s).filter((x) => x.n > x.max);
+    let i = 0;
+    while (i < over.length) {
+      let j = i;
+      while (j + 1 < over.length && over[j + 1].t === over[j].t + 30 && over[j + 1].n === over[i].n) j++;
+      out.push({ level: "avviso", day: d, text: `${over[i].n} persone (al massimo ${over[i].max}) dalle ${shortTime(over[i].t)} alle ${shortTime(over[j].t + 30)}: è la pausa pranzo` });
+      i = j + 1;
+    }
+  }
+
   for (const p of c.people) {
     const nm = name.get(p.id)!;
     for (const d of c.days) {
@@ -272,9 +289,13 @@ export function proposeFarmacia(c: FCtx, fixed: Assignment[], types: ShiftType[]
   const pats = patternsFor(s);
   const nSlots = Math.max(0, Math.floor((cl - o) / 30));
   const need: number[][] = []; // per giorno, per mezz'ora
+  const cap: number[][] = [];  // massimo per mezz'ora (solo nella pausa pranzo)
   const openDay = c.days.map((d) => isOpenDay(d, s));
   c.days.forEach((_, di) => {
     need[di] = Array.from({ length: nSlots }, (__, i) => (!openDay[di] ? 0 : o + i * 30 >= ls && o + i * 30 < toMin(s.lunch_to) ? s.min_lunch : s.min_people));
+  });
+  c.days.forEach((_, di) => {
+    cap[di] = Array.from({ length: nSlots }, (__, i) => (openDay[di] && o + i * 30 >= ls && o + i * 30 < toMin(s.lunch_to) ? s.max_lunch : 99));
   });
   const P = c.people.length, D = c.days.length;
   const locked = (pi: number, di: number) => finfo.has(`${c.people[pi].id}|${c.days[di]}`);
@@ -308,6 +329,7 @@ export function proposeFarmacia(c: FCtx, fixed: Assignment[], types: ShiftType[]
       for (let i = 0; i < nSlots; i++) {
         const miss = need[di][i] - counts[i];
         if (miss > 0) v += counts[i] === 0 ? 400 : 70 * miss;
+        else if (counts[i] > cap[di][i]) v += 60 * (counts[i] - cap[di][i]); // in pausa pranzo non più del massimo
       }
     }
     const splits: number[] = [];
