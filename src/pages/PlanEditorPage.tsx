@@ -191,7 +191,7 @@ export default function PlanEditorPage() {
           {ctx && list.length > 0 && (
             <details className="mt-6">
               <summary className="cursor-pointer text-sm font-medium">Carico di ognuno nel periodo</summary>
-              <div className="mt-2"><SummaryTable ctx={{ ...ctx, people: visiblePeople }} assignments={list} /></div>
+              <div className="mt-2"><SummaryTable ctx={{ ...ctx, people: ctx.people.filter((x) => visiblePeople.some((v) => v.id === x.id)) }} assignments={list} /></div>
               <p className="mt-2 text-xs muted">Il weekend conta una volta se si lavora sabato o domenica. I festivi sono quelli nazionali. In grassetto chi ne ha di più.</p>
             </details>
           )}
