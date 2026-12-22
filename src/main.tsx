@@ -1,3 +1,6 @@
+// Contro il clickjacking: dentro un frame di un altro sito l'app non si mostra (con GitHub Pages non si possono mandare le intestazioni).
+try { if (window.top !== window.self) { document.documentElement.style.display = "none"; window.top!.location.href = window.self.location.href; } } catch { document.documentElement.style.display = "none"; }
+
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

@@ -495,8 +495,8 @@ function LinksSheet({ open, onClose, plan }: { open: boolean; onClose: () => voi
   const revoke = useMutation({ mutationFn: (id: string) => revokeShareLink(id), onSuccess: () => qc.invalidateQueries({ queryKey: ["links", plan.id] }) });
   const active = (links.data ?? []).filter((l) => !l.revoked_at);
   return (
-    <Sheet open={open} onClose={onClose} title="Link di sola lettura">
-      <p className="mb-3 text-sm muted">Chi apre il link vede l'ultima versione pubblicata, sceglie il suo nome e aggiunge i turni al calendario. Non serve l'account. Quando ripubblichi, lo stesso link mostra la versione nuova.</p>
+    <Sheet open={open} onClose={onClose} title="Link al piano pubblicato">
+      <p className="mb-3 text-sm muted">Il link apre l'ultima versione pubblicata, ma solo a chi ha un account di questo team e ha fatto l'accesso: chi non è registrato non vede niente. Quando ripubblichi, lo stesso link mostra la versione nuova.</p>
       {!plan.current_version && <p className="mb-3 note border-signal/40">Il piano non è ancora pubblicato: il link si apre solo dopo la prima pubblicazione.</p>}
       <button className="btn btn-primary w-full" disabled={create.isPending} onClick={() => create.mutate()}>Crea e condividi un link</button>
       {msg && <p className="mt-2 text-sm">{msg}</p>}

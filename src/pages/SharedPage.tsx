@@ -14,7 +14,7 @@ export default function SharedPage() {
   if (!snap) return (
     <div className="mx-auto mt-10 max-w-md text-center">
       <h1 className="h1">Link non valido</h1>
-      <p className="mt-2 text-sm muted">Il link è stato disattivato, il piano è stato archiviato oppure non è ancora pubblicato. Chiedi un link nuovo a chi organizza i turni.</p>
+      <p className="mt-2 text-sm muted">Il link è stato disattivato, il piano è stato archiviato o non è ancora pubblicato, oppure il tuo account non fa parte di questo team. Chiedi a chi organizza i turni.</p>
     </div>
   );
   return (

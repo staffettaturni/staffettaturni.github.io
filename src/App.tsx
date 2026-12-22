@@ -92,7 +92,7 @@ export default function App() {
           <Route path="/" element={<Root />} />
           <Route element={<Shell><Outlet /></Shell>}>
             <Route path="/accedi" element={<SignIn />} />
-            <Route path="/s/:token" element={<SharedPage />} />
+            <Route path="/s/:token" element={<Private><SharedPage /></Private>} />
             <Route path="/team/:teamId" element={<Private><TeamPage /></Private>} />
             <Route path="/team/:teamId/piano/:planId" element={<Private><PlanEditorPage /></Private>} />
             <Route path="/notifiche" element={<Private><NotificationsPage /></Private>} />

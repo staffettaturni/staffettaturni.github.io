@@ -167,20 +167,32 @@ export async function archiveTeam(id: string) {
 // ---------- persone, turni, servizi ----------
 
 export async function listPeople(teamId: string): Promise<Person[]> {
-  return check(
-    await supabase.from("people").select("id, team_id, first_name, last_name, contact, user_id, sort_order, deleted_at, contract, excluded_shift_types, availability, weekly_hours")
+  const rows = check(
+    await supabase.from("people").select("id, team_id, first_name, last_name, user_id, sort_order, deleted_at, contract, excluded_shift_types, weekly_hours")
       .eq("team_id", teamId).is("deleted_at", null).order("sort_order").order("first_name"),
   ) as Person[];
+  // contatto e disponibilità fissa stanno in una tabella riservata al planner: ai membri non arriva niente
+  const priv = check(await supabase.from("people_private").select("person_id, contact, availability").eq("team_id", teamId)) as { person_id: string; contact: string | null; availability: Person["availability"] }[];
+  const by = new Map(priv.map((x) => [x.person_id, x]));
+  return rows.map((p) => ({ ...p, contact: by.get(p.id)?.contact ?? null, availability: by.get(p.id)?.availability ?? [] }));
 }
 
 export async function savePerson(p: Partial<Person> & { team_id: string; first_name: string }) {
-  const row: Record<string, unknown> = { first_name: p.first_name, last_name: p.last_name || null, contact: p.contact || null, sort_order: p.sort_order ?? 0 };
+  const row: Record<string, unknown> = { first_name: p.first_name, last_name: p.last_name || null, sort_order: p.sort_order ?? 0 };
   if (p.contract !== undefined) row.contract = p.contract;
   if (p.excluded_shift_types !== undefined) row.excluded_shift_types = p.excluded_shift_types;
-  if (p.availability !== undefined) row.availability = p.availability;
   if (p.weekly_hours !== undefined) row.weekly_hours = p.weekly_hours;
-  if (p.id) check(await supabase.from("people").update(row).eq("id", p.id));
-  else check(await supabase.from("people").insert({ ...row, team_id: p.team_id }));
+  let id = p.id;
+  if (id) check(await supabase.from("people").update(row).eq("id", id));
+  else id = (check(await supabase.from("people").insert({ ...row, team_id: p.team_id }).select("id").single()) as { id: string }).id;
+  if (p.contact !== undefined || p.availability !== undefined) {
+    const priv: Record<string, unknown> = {};
+    if (p.contact !== undefined) priv.contact = p.contact || null;
+    if (p.availability !== undefined) priv.availability = p.availability;
+    const { data: ex } = await supabase.from("people_private").select("person_id").eq("person_id", id).maybeSingle();
+    if (ex) check(await supabase.from("people_private").update(priv).eq("person_id", id));
+    else check(await supabase.from("people_private").insert({ ...priv, person_id: id, team_id: p.team_id }));
+  }
 }
 
 export async function removePerson(id: string) {

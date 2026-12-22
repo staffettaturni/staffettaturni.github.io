@@ -117,6 +117,10 @@ async function setMembership(teamId: string, userId: string, role: string | null
     return;
   }
   if (role !== "planner" && role !== "member") throw new Fail("Ruolo non valido");
+  if (personId) {
+    const { data: pe } = await admin.from("people").select("id").eq("id", personId).eq("team_id", teamId).is("deleted_at", null).maybeSingle();
+    if (!pe) throw new Fail("Persona non del team");
+  }
   if (m) {
     const patch: Record<string, unknown> = { role };
     if (personId !== undefined && personId !== m.person_id) patch.person_id = personId;
@@ -278,7 +282,8 @@ Deno.serve(async (req) => {
     }
   } catch (e) {
     const status = e instanceof Fail ? e.status : 500;
-    return reply({ error: e instanceof Error ? e.message : String(e) }, status);
+    if (!(e instanceof Fail)) console.error(e); // i dettagli interni restano nei log, non vanno al browser
+    return reply({ error: e instanceof Fail ? e.message : "Operazione non riuscita" }, status);
   }
 });
 
@@ -288,6 +293,7 @@ async function checkMemberOfMyTeam(me: string, target: string) {
   if (!prof || prof.is_superadmin || prof.can_create_teams) throw new Fail("Non autorizzato", 403);
   const { data: theirs } = await admin.from("team_memberships").select("team_id, role").eq("user_id", target).is("deleted_at", null);
   if ((theirs ?? []).some((m) => m.role === "planner")) throw new Fail("Non autorizzato", 403);
-  for (const m of theirs ?? []) if (await plannerOf(me, m.team_id)) return;
-  throw new Fail("Non autorizzato", 403);
+  // la password si reimposta solo se TUTTI i team della persona sono di questo planner: altrimenti si entrerebbe nei dati di un altro team
+  if ((theirs ?? []).length === 0) throw new Fail("Non autorizzato", 403);
+  for (const m of theirs ?? []) if (!(await plannerOf(me, m.team_id))) throw new Fail("Non autorizzato: la persona è anche in un team che non è tuo", 403);
 }
