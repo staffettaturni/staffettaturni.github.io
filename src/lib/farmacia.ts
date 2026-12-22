@@ -117,7 +117,8 @@ export interface WeekHours { week: string[]; hours: number; target: number | nul
 export function weeklyHours(days: string[], p: { id: string; weekly_hours?: number | null }, info: Map<string, DayInfo>, s: FarmaciaSettings): WeekHours[] {
   return weeksOf(days).map((week) => {
     const open = Math.min(week.filter((d) => isOpenDay(d, s)).length, s.open_days.length);
-    const target = p.weekly_hours == null ? null : Math.round(((p.weekly_hours * open) / Math.max(1, s.open_days.length)) * 10) / 10;
+    // settimana con giorni chiusi (festivi): il contratto scende in proporzione, ma sempre a ore intere
+    const target = p.weekly_hours == null ? null : Math.round((p.weekly_hours * open) / Math.max(1, s.open_days.length));
     return { week, hours: week.reduce((n, d) => n + infoOf(info, p.id, d).hours, 0), target };
   });
 }
@@ -312,7 +313,7 @@ export function proposeFarmacia(c: FCtx, fixed: Assignment[], types: ShiftType[]
   const target = c.people.map((p) => weeks.map((w) => {
     if (p.weekly_hours == null) return null;
     const open = Math.min(w.filter((di) => openDay[di]).length, s.open_days.length);
-    return (p.weekly_hours * open) / Math.max(1, s.open_days.length);
+    return Math.round((p.weekly_hours * open) / Math.max(1, s.open_days.length));
   }));
   const state: number[][] = Array.from({ length: P }, () => Array(D).fill(-1));
   const blocksAt = (pi: number, di: number): Block[] => (locked(pi, di) ? infoOf(finfo, c.people[pi].id, c.days[di]).blocks : state[pi][di] >= 0 ? pats[state[pi][di]].blocks : []);
