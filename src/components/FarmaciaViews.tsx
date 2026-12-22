@@ -7,7 +7,7 @@ import { weeksOf } from "@/lib/rules";
 import { personName } from "@/lib/people";
 import { Sheet } from "./ui";
 import {
-  cellsToAssignments, checkFarmacia, coverageOf, dayInfoMap, proposeFarmacia, typeIdsOf, fmtHours, fromMin, hoursOf, infoOf, quickPatterns, rangeLabel, shortTime, summarizeFarmacia, toMin, weeklyHours,
+  cellsToAssignments, checkFarmacia, coverageOf, dayInfoMap, isOpenDay, proposeFarmacia, typeIdsOf, fmtHours, fromMin, hoursOf, infoOf, quickPatterns, rangeLabel, shortTime, summarizeFarmacia, toMin, weeklyHours,
   type Block, type DayInfo, type FCtx, type FPerson, type FarmaciaCell, type FarmaciaSettings,
 } from "@/lib/farmacia";
 
@@ -38,7 +38,7 @@ export function FarmaciaWeek({ days, people, assignments, types, settings, onCel
                 <tr className="border-b border-line text-xs muted">
                   <th className="sticky left-0 z-10 bg-paper px-2 py-2 text-left font-normal">Settimana del {dayShort(week[0])}</th>
                   {week.map((d) => (
-                    <th key={d} className={clsx("px-1 py-2 text-center font-normal", !settings.open_days.includes(((new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7) + 1) && "text-signal")}>
+                    <th key={d} className={clsx("px-1 py-2 text-center font-normal", !isOpenDay(d, settings) && "text-signal")}>
                       <span className="block capitalize">{weekdayShort(d)}</span><span className="mono tnum">{d.slice(8)}</span>
                     </th>
                   ))}
@@ -85,13 +85,13 @@ export function FarmaciaWeek({ days, people, assignments, types, settings, onCel
                     </tr>
                   );
                 })}
-                <tr>
+                {settings.reperibilita && <tr>
                   <th className="sticky left-0 z-10 bg-paper px-2 py-1.5 text-left text-xs font-medium muted">Reperibile</th>
                   {week.map((d, i) => (
                     <td key={d} className="px-0.5 py-1.5 text-center text-[11px] text-[#7b4b94]">{calls[i].length ? calls[i].map((p) => p.first_name).join(", ") : <span className="muted">—</span>}</td>
                   ))}
                   <td />
-                </tr>
+                </tr>}
               </tbody>
             </table>
             <Coverage week={week} people={people} info={info} settings={settings} />
@@ -107,7 +107,7 @@ function Coverage({ week, people, info, settings }: { week: string[]; people: FP
   const o = toMin(settings.open), c = toMin(settings.close);
   const hours: number[] = [];
   for (let t = Math.ceil(o / 60) * 60; t < c; t += 60) hours.push(t);
-  const rows = week.map((d) => ({ d, open: settings.open_days.includes(((new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7) + 1), cov: coverageOf(d, people, info, settings) }));
+  const rows = week.map((d) => ({ d, open: isOpenDay(d, settings), cov: coverageOf(d, people, info, settings) }));
   const missing = rows.reduce((n, r) => n + r.cov.filter((s) => s.n < s.need).length, 0);
   return (
     <div className="border-t border-line px-2 py-3">
@@ -206,7 +206,7 @@ export function FarmaciaSummary({ days, people, assignments, types, settings }: 
           <tr className="border-b border-line text-left text-xs muted">
             <th className="py-1.5 pr-2 font-normal">Persona</th><th className="px-2 text-right font-normal">Ore</th><th className="px-2 text-right font-normal">Contratto</th>
             <th className="px-2 text-right font-normal">Ore in più</th><th className="px-2 text-right font-normal">Ore in meno</th>
-            <th className="px-2 text-right font-normal">Giorni</th><th className="px-2 text-right font-normal">Spezzati</th><th className="px-2 text-right font-normal">Reperibile</th><th className="pl-2 text-right font-normal">Domeniche</th>
+            <th className="px-2 text-right font-normal">Giorni</th><th className="px-2 text-right font-normal">Spezzati</th>{settings.reperibilita && <th className="px-2 text-right font-normal">Reperibile</th>}<th className="pl-2 text-right font-normal">Domeniche</th>
           </tr>
         </thead>
         <tbody>
@@ -219,7 +219,7 @@ export function FarmaciaSummary({ days, people, assignments, types, settings }: 
               <td className={clsx("px-2 text-right", r.missing > 0 && "text-signal")}>{r.missing > 0 ? `−${fmtHours(r.missing)}` : "—"}</td>
               <td className="px-2 text-right">{r.days}</td>
               <td className={clsx("px-2 text-right", r.splits === maxSp && maxSp > 0 && "font-semibold")}>{r.splits}</td>
-              <td className="px-2 text-right">{r.onCall}</td>
+              {settings.reperibilita && <td className="px-2 text-right">{r.onCall}</td>}
               <td className="pl-2 text-right">{r.sundays}</td>
             </tr>
           ))}
@@ -296,10 +296,10 @@ export function FarmaciaCellSheet({ open, onClose, title, settings, initial, oth
         </p>
       </>)}
 
-      <label className="flex items-center gap-2 text-sm">
+      {settings.reperibilita && <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={onCall} onChange={(e) => setOnCall(e.target.checked)} /> Reperibile questo giorno
-      </label>
-      {onCall && others && others.length > 0 && <p className="mt-1 text-xs text-signal">È già reperibile anche: {others.join(", ")}.</p>}
+      </label>}
+      {settings.reperibilita && onCall && others && others.length > 0 && <p className="mt-1 text-xs text-signal">È già reperibile anche: {others.join(", ")}.</p>}
       <p className="mt-3 text-xs muted">Le ore in più o in meno rispetto al contratto si vedono in fondo al piano, nel resoconto.</p>
     </Sheet>
   );

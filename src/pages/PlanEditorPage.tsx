@@ -8,7 +8,7 @@ import {
   archivePlan, createShareLink, getPlan, listAssignments, listPeople, listPlans, listRequests, listServices, listShareLinks, listShiftTypes,
   listMemberRequests, listMemberships, listTeams, listVersions, publishPlan, revokeShareLink, setCells, setFarmaciaCells, updatePlan, type CellWrite,
 } from "@/data/api";
-import { buildIndex, check as checkRules, findSingles, fitsPart, rulesFor, splitSpread, type Ctx } from "@/lib/rules";
+import { buildIndex, check as checkRules, findSingles, fitsPart, rulesFor, splitSpread, weeksOf, type Ctx } from "@/lib/rules";
 import { SinglesSheet } from "./plan/SinglesSheet";
 import { CellPicker, ControlSheet, ProposeSheet, RequestsSheet } from "./plan/PlanTools";
 import { SummaryTable } from "@/components/SummaryTable";
@@ -63,7 +63,11 @@ export default function PlanEditorPage() {
   const rules = useMemo(() => rulesFor(team?.category, team?.settings?.rules), [team]);
   const hotel = team?.category === "hotel_ristoranti";
   const farm = team?.category === "farmacia";
-  const fset = useMemo(() => farmaciaSettings(team?.settings?.farmacia), [team]);
+  const fset = useMemo(() => {
+    const duty = new Set<string>();
+    for (const r of requests.data ?? []) if (r.kind === "di_turno") for (let d = r.day; d <= (r.day_to ?? r.day); d = addDays(d, 1)) duty.add(d);
+    return { ...farmaciaSettings(team?.settings?.farmacia), duty_days: [...duty] };
+  }, [team, requests.data]);
 
   const days = useMemo(() => (plan.data ? eachDay(plan.data.start_date, plan.data.end_date) : []), [plan.data]);
   const published = versions.data?.[0]?.snapshot;
@@ -282,7 +286,7 @@ export default function PlanEditorPage() {
       })()}
       {farm && fctx && <FarmaciaProposeSheet open={panel === "proponi"} onClose={() => setPanel(null)} ctx={fctx} current={list} types={st}
         onApply={(cells) => { writeFarm.mutate(cells.map((c) => ({ person_id: c.person_id, day: c.day, blocks: c.blocks, onCall: c.onCall, kind: c.kind }))); setPanel(null); }} />}
-      <RequestsSheet open={panel === "esigenze"} onClose={() => setPanel(null)} plan={p} people={people.data ?? []} slots={st} venues={sv} requests={requests.data ?? []} hotel={hotel} farmacia={farm} memberRequests={accepted} />
+      <RequestsSheet open={panel === "esigenze"} onClose={() => setPanel(null)} plan={p} people={people.data ?? []} slots={st} venues={sv} requests={requests.data ?? []} hotel={hotel} farmacia={farm} reperibilita={fset.reperibilita} weeks={weeksOf(days)} memberRequests={accepted} />
       {!farm && ctx && <ProposeSheet open={panel === "proponi"} onClose={() => setPanel(null)} ctx={ctx} current={list} onApply={async (cells) => {
         setPanel(null);
         await write.mutateAsync(cells);

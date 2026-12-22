@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Assignment, Person, ShiftType } from "@/types";
-import { FARMACIA_DEFAULT, checkFarmacia, coverageOf, dayInfoMap, hoursOf, patternsFor, proposeFarmacia, summarizeFarmacia, toMin, weeklyHours } from "./farmacia";
+import { FARMACIA_DEFAULT, isOpenDay, checkFarmacia, coverageOf, dayInfoMap, hoursOf, patternsFor, proposeFarmacia, summarizeFarmacia, toMin, weeklyHours } from "./farmacia";
 import { eachDay } from "./dates";
 
 const T: ShiftType = { id: "t", name: "Turno", code: "T", color: "#000000", start_time: null, end_time: null, start_time2: null, end_time2: null, counts_as_work: true };
 const types = [T];
 const S = FARMACIA_DEFAULT;
-const WEEK = eachDay("2026-12-21", "2026-12-26"); // lunedì-sabato, come nel foglio
+const WEEK = eachDay("2027-01-11", "2027-01-16"); // lunedì-sabato, come nel foglio, senza festivi
 const person = (id: string, h: number): Person => ({ id, team_id: "x", first_name: id, last_name: null, weekly_hours: h });
 const PEOPLE = [person("Ornella", 40), person("Antonio", 26), person("Basilio", 34), person("Erika", 18), person("Cinzia", 30)];
 
@@ -120,5 +120,26 @@ describe("farmacia: non disponibile alla reperibilità", { timeout: 60_000 }, ()
     const a: Assignment[] = [{ person_id: "Ornella", day: WEEK[2], shift_type_id: "r", service_id: null }];
     const issues = checkFarmacia(ctx, a, [...types, { ...T, id: "r", name: "Reperibile", code: "R", counts_as_work: false }]);
     expect(issues.some((i) => i.level === "errore" && i.text.includes("reperibilità") && i.person_id === "Ornella")).toBe(true);
+  });
+});
+
+describe("farmacia: settimane di turno, festivi, reperibilità facoltativa", { timeout: 60_000 }, () => {
+  const sunday = "2026-12-27"; // domenica
+  it("domenica e festivi chiusi, salvo settimana di turno", () => {
+    expect(isOpenDay("2026-12-27", S)).toBe(false);
+    expect(isOpenDay("2026-12-25", S)).toBe(false); // Natale di venerdì
+    expect(isOpenDay("2026-12-24", S)).toBe(true);
+    expect(isOpenDay("2026-12-27", { ...S, duty_days: ["2026-12-27"] })).toBe(true);
+    expect(isOpenDay("2026-12-25", { ...S, duty_days: ["2026-12-25"] })).toBe(true);
+    expect(sunday).toBe("2026-12-27");
+  });
+  it("in settimana di turno il contratto resta intero", () => {
+    const week = eachDay("2026-12-28", "2027-01-03");
+    const w = weeklyHours(week, PEOPLE[0], new Map(), { ...S, duty_days: week });
+    expect(w[0].target).toBe(40);
+  });
+  it("senza reperibilità la proposta non la assegna", () => {
+    const cells = proposeFarmacia({ days: WEEK, people: PEOPLE, requests: [], settings: { ...S, reperibilita: false }, riposo_ore: 0 }, [], types);
+    expect(cells.some((c) => c.onCall)).toBe(false);
   });
 });

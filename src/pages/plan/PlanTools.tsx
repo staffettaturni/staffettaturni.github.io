@@ -13,8 +13,8 @@ import { SummaryTable } from "@/components/SummaryTable";
 const PERSON_KINDS: { v: RequestKind; label: string }[] = [
   { v: "off", label: "Giorno off" },
   { v: "ferie", label: "Ferie" },
-  { v: "solo_mattina", label: "Solo mattina" },
-  { v: "solo_pomeriggio", label: "Solo pomeriggio" },
+  { v: "solo_mattina", label: "Disponibilità solo di mattina" },
+  { v: "solo_pomeriggio", label: "Disponibilità solo di pomeriggio" },
   { v: "non_disponibile", label: "Non disponibile" },
   { v: "non_reperibile", label: "Non disponibile alla reperibilità" },
 ];
@@ -22,14 +22,14 @@ const kindLabel = (k: RequestKind) => PERSON_KINDS.find((x) => x.v === k)?.label
 const range = (r: { day: string; day_to: string | null }) => (r.day_to && r.day_to !== r.day ? `${dayShort(r.day)} - ${dayShort(r.day_to)}` : dayShort(r.day));
 
 /** Esigenze del piano: del team (persone) e dell'hotel (servizi, eventi). */
-export function RequestsSheet({ open, onClose, plan, people, slots, venues, requests, hotel, farmacia = false, memberRequests = [] }: {
-  farmacia?: boolean; open: boolean; onClose: () => void; plan: Plan; people: Person[]; slots: ShiftType[]; venues: Service[]; requests: PlanRequest[]; hotel: boolean; memberRequests?: MemberRequest[];
+export function RequestsSheet({ open, onClose, plan, people, slots, venues, requests, hotel, farmacia = false, reperibilita = true, weeks = [], memberRequests = [] }: {
+  farmacia?: boolean; reperibilita?: boolean; weeks?: string[][]; open: boolean; onClose: () => void; plan: Plan; people: Person[]; slots: ShiftType[]; venues: Service[]; requests: PlanRequest[]; hotel: boolean; memberRequests?: MemberRequest[];
 }) {
   const qc = useQueryClient();
   const [tabAsked, setTab] = useState<"team" | "hotel">("team");
   const tab = farmacia ? "team" : tabAsked;
   // in farmacia «non disponibile» è solo per la reperibilità; negli altri team la voce non c'è
-  const kinds = PERSON_KINDS.filter((k) => (farmacia ? k.v !== "non_disponibile" : k.v !== "non_reperibile"));
+  const kinds = PERSON_KINDS.filter((k) => (farmacia ? k.v !== "non_disponibile" && (reperibilita || k.v !== "non_reperibile") : k.v !== "non_reperibile"));
   const blank = { kind: "off" as RequestKind, person_id: "", shift_type_id: "", day: plan.start_date, day_to: "", extra: 1, note: "" };
   const [f, setF] = useState(blank);
   const [ev, setEv] = useState({ name: "", day: plan.start_date, start: "18:00", end: "23:00", staff: 1, venue: "" });
@@ -39,6 +39,11 @@ export function RequestsSheet({ open, onClose, plan, people, slots, venues, requ
     onSuccess: () => { refresh(); setF({ ...blank, kind: f.kind, person_id: f.person_id }); },
   });
   const del = useMutation({ mutationFn: (id: string) => removeRequest(id), onSuccess: refresh });
+  const duty = (w: string[]) => requests.find((r) => r.kind === "di_turno" && r.day === w[0]);
+  const toggleDuty = useMutation({
+    mutationFn: async (w: string[]) => { const x = duty(w); if (x?.id) await removeRequest(x.id); else await saveRequest(plan, { kind: "di_turno", person_id: null, shift_type_id: null, day: w[0], day_to: w[w.length - 1], extra: null, note: null }); },
+    onSuccess: refresh,
+  });
   const [revoking, setRevoking] = useState<MemberRequest | null>(null);
   const [why, setWhy] = useState("");
   const revoke = useMutation({
@@ -55,7 +60,7 @@ export function RequestsSheet({ open, onClose, plan, people, slots, venues, requ
   });
   const names = new Map(people.map((p) => [p.id, personName(p)]));
   const slotName = new Map(slots.map((s) => [s.id, s.name]));
-  const mine = requests.filter((r) => (tab === "team" ? !!r.person_id : !r.person_id));
+  const mine = requests.filter((r) => r.kind !== "di_turno" && (tab === "team" ? !!r.person_id : !r.person_id));
   const events = slots.filter((s) => s.active_from && s.active_from === s.active_to && s.active_from >= plan.start_date && s.active_from <= plan.end_date);
   const work = slots.filter((s) => s.counts_as_work && s.start_time);
   const dateRow = (
@@ -68,6 +73,22 @@ export function RequestsSheet({ open, onClose, plan, people, slots, venues, requ
   return (
     <Sheet open={open} onClose={onClose} title="Esigenze di questo piano" wide>
       {!farmacia && <Tabs value={tab} onChange={setTab} items={[{ value: "team", label: "Del team" }, { value: "hotel", label: hotel ? "Dell'hotel" : "Del servizio" }]} />}
+      {farmacia && weeks.length > 0 && (
+        <div className="mb-5">
+          <span className="label">Settimane di turno</span>
+          <p className="mb-2 text-sm muted">Se la farmacia è di turno, quella settimana è aperta anche domenica e festivi.</p>
+          <ul className="list">
+            {weeks.map((w) => (
+              <li key={w[0]}>
+                <label className="flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm">
+                  <input type="checkbox" checked={!!duty(w)} disabled={toggleDuty.isPending} onChange={() => toggleDuty.mutate(w)} />
+                  <span>Settimana del <span className="tnum">{dayShort(w[0])}{w.length > 1 && ` - ${dayShort(w[w.length - 1])}`}</span>: di turno</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {tab === "team" ? (
         <>
           <p className="mb-3 text-sm muted">Off chiesti, ferie e impegni di questa settimana. Gli impegni fissi (es. «il lunedì solo mattina») vanno nella scheda della persona: valgono per tutti i piani.</p>
@@ -134,7 +155,7 @@ export function RequestsSheet({ open, onClose, plan, people, slots, venues, requ
           )}
         </>
       )}
-      <ErrorText error={save.error ?? del.error ?? addEvent.error ?? revoke.error} />
+      <ErrorText error={save.error ?? del.error ?? addEvent.error ?? revoke.error ?? toggleDuty.error} />
       {tab === "team" && memberRequests.length > 0 && (<>
         <h3 className="h2 mb-2 mt-6">Chieste dai membri e accettate</h3>
         <ul className="list">

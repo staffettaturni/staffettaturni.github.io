@@ -30,7 +30,9 @@ export default function HistoryTab({ team }: { team: Team }) {
     const types = new Map<string, ShiftType>();
     const services = new Map<string, Service>();
     const byDay = new Map<string, Assignment[]>();
+    const duty: string[] = [];
     for (const v of latest) {
+      duty.push(...(v.snapshot.pharmacy?.duty_days ?? []));
       for (const p of v.snapshot.people) people.set(p.id, { ...p, team_id: team.id });
       for (const t of v.snapshot.shift_types) types.set(t.id, t);
       for (const s of v.snapshot.services) services.set(s.id, s);
@@ -38,7 +40,7 @@ export default function HistoryTab({ team }: { team: Team }) {
       for (const d of covered) byDay.set(d, []);
       for (const a of v.snapshot.assignments) if (covered.has(a.day)) byDay.get(a.day)!.push(a);
     }
-    return { people: [...people.values()], types: [...types.values()], services: [...services.values()], byDay };
+    return { people: [...people.values()], types: [...types.values()], services: [...services.values()], byDay, duty };
   }, [versions.data, team.id]);
 
   if (versions.isLoading) return <Loading />;
@@ -69,7 +71,7 @@ export default function HistoryTab({ team }: { team: Team }) {
         </div>
         {assignments.length === 0 ? <Empty>Nessun turno pubblicato in questo mese.</Empty> : (
           team.category === "farmacia"
-            ? <FarmaciaWeek days={days} people={people} assignments={assignments} types={merged.types} settings={farmaciaSettings(team.settings?.farmacia)} />
+            ? <FarmaciaWeek days={days} people={people} assignments={assignments} types={merged.types} settings={{ ...farmaciaSettings(team.settings?.farmacia), duty_days: merged.duty }} />
             : <PlanGrid days={days} people={people} shiftTypes={merged.types} services={merged.services} assignments={assignments} showCoverage={!person} />
         )}
         <p className="mt-2 text-xs muted">Per ogni giorno si vede l'ultima versione pubblicata.</p>

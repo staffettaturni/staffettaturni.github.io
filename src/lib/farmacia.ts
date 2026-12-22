@@ -2,6 +2,7 @@
 // Nel foglio che usavano a mano una «x» segna un orario: il turno va dalla prima all'ultima «x» e le ore sono la differenza.
 import type { Assignment, Person, PlanRequest, ShiftType } from "@/types";
 import { addDays, dayShort } from "./dates";
+import { holidaysIn } from "./holidays";
 import { buildIndex, isoWeekday, weeksOf, type Issue } from "./rules";
 
 export type Block = [number, number]; // minuti dalla mezzanotte: [inizio, fine)
@@ -15,14 +16,22 @@ export interface FarmaciaSettings {
   min_people: number;  // persone minime a farmacia aperta
   min_lunch: number;   // persone minime nella pausa pranzo
   open_days: number[]; // 1 = lunedì … 7 = domenica
+  reperibilita: boolean; // la farmacia gestisce la reperibilità?
+  duty_days?: string[];  // giorni delle settimane «di turno» del piano (non si salva nelle regole)
 }
 
 export const FARMACIA_DEFAULT: FarmaciaSettings = {
-  open: "08:30", close: "20:30", lunch_from: "14:00", lunch_to: "16:00", min_people: 2, min_lunch: 1, open_days: [1, 2, 3, 4, 5, 6],
+  open: "08:30", close: "20:30", lunch_from: "14:00", lunch_to: "16:00", min_people: 2, min_lunch: 1, open_days: [1, 2, 3, 4, 5, 6], reperibilita: true,
 };
 
 export function farmaciaSettings(saved?: Partial<FarmaciaSettings> | null): FarmaciaSettings {
   return { ...FARMACIA_DEFAULT, ...(saved ?? {}) };
+}
+
+/** Aperta in quel giorno? Nelle settimane di turno sempre; altrimenti nei giorni di apertura, esclusi i festivi. */
+export function isOpenDay(d: string, s: FarmaciaSettings): boolean {
+  if (s.duty_days?.includes(d)) return true;
+  return s.open_days.includes(isoWeekday(d)) && !holidaysIn([d]).has(d);
 }
 
 // ---------- orari ----------
@@ -86,7 +95,7 @@ export interface Slot { t: number; n: number; need: number }
 /** Quante persone ci sono in ogni mezz'ora di apertura, e quante ne servono. */
 export function coverageOf(day: string, people: { id: string }[], info: Map<string, DayInfo>, s: FarmaciaSettings): Slot[] {
   const o = toMin(s.open), c = toMin(s.close), ls = toMin(s.lunch_from), le = toMin(s.lunch_to);
-  const open = s.open_days.includes(isoWeekday(day));
+  const open = isOpenDay(day, s);
   const out: Slot[] = [];
   for (let t = o; t + 30 <= c; t += 30) {
     let n = 0;
@@ -103,7 +112,7 @@ export interface WeekHours { week: string[]; hours: number; target: number | nul
 /** Ore della persona in ogni settimana del periodo e ore di contratto (in proporzione se la settimana è parziale). */
 export function weeklyHours(days: string[], p: { id: string; weekly_hours?: number | null }, info: Map<string, DayInfo>, s: FarmaciaSettings): WeekHours[] {
   return weeksOf(days).map((week) => {
-    const open = week.filter((d) => s.open_days.includes(isoWeekday(d))).length;
+    const open = Math.min(week.filter((d) => isOpenDay(d, s)).length, s.open_days.length);
     const target = p.weekly_hours == null ? null : Math.round(((p.weekly_hours * open) / Math.max(1, s.open_days.length)) * 10) / 10;
     return { week, hours: week.reduce((n, d) => n + infoOf(info, p.id, d).hours, 0), target };
   });
@@ -167,7 +176,7 @@ export function checkFarmacia(c: FCtx, assignments: Assignment[], types: ShiftTy
   const allowed = allowedPart(c);
 
   for (const d of c.days) {
-    if (!s.open_days.includes(isoWeekday(d))) continue;
+    if (!isOpenDay(d, s)) continue;
     // copertura per fasce di mezz'ora, riunite quando sono di seguito
     const slots = coverageOf(d, c.people, info, s).filter((x) => x.n < x.need);
     let i = 0;
@@ -188,7 +197,7 @@ export function checkFarmacia(c: FCtx, assignments: Assignment[], types: ShiftTy
     for (const d of c.days) {
       const x = infoOf(info, p.id, d);
       const a = allowed(p.id, d);
-      if (x.onCall && noCall.has(`${p.id}|${d}`)) out.push({ level: "errore", day: d, person_id: p.id, text: `${nm}: non è disponibile alla reperibilità` });
+      if (s.reperibilita && x.onCall && noCall.has(`${p.id}|${d}`)) out.push({ level: "errore", day: d, person_id: p.id, text: `${nm}: non è disponibile alla reperibilità` });
       if (x.hours > 0 && !fitsPart(x.blocks, a.part, ls)) {
         out.push({ level: "errore", day: d, person_id: p.id, text: `${nm}: ${a.why || "non disponibile"}${a.part === "nessuna" ? "" : ` (${a.part})`}, ma lavora ${rangeLabel(x.blocks)}` });
       }
@@ -263,7 +272,7 @@ export function proposeFarmacia(c: FCtx, fixed: Assignment[], types: ShiftType[]
   const pats = patternsFor(s);
   const nSlots = Math.max(0, Math.floor((cl - o) / 30));
   const need: number[][] = []; // per giorno, per mezz'ora
-  const openDay = c.days.map((d) => s.open_days.includes(isoWeekday(d)));
+  const openDay = c.days.map((d) => isOpenDay(d, s));
   c.days.forEach((_, di) => {
     need[di] = Array.from({ length: nSlots }, (__, i) => (!openDay[di] ? 0 : o + i * 30 >= ls && o + i * 30 < toMin(s.lunch_to) ? s.min_lunch : s.min_people));
   });
@@ -281,7 +290,7 @@ export function proposeFarmacia(c: FCtx, fixed: Assignment[], types: ShiftType[]
   const weeks = weeksOf(c.days).map((w) => w.map((d) => c.days.indexOf(d)));
   const target = c.people.map((p) => weeks.map((w) => {
     if (p.weekly_hours == null) return null;
-    const open = w.filter((di) => openDay[di]).length;
+    const open = Math.min(w.filter((di) => openDay[di]).length, s.open_days.length);
     return (p.weekly_hours * open) / Math.max(1, s.open_days.length);
   }));
   const state: number[][] = Array.from({ length: P }, () => Array(D).fill(-1));
@@ -371,7 +380,7 @@ export function proposeFarmacia(c: FCtx, fixed: Assignment[], types: ShiftType[]
   const count = new Map(c.people.map((p) => [p.id, 0]));
   const last = new Map(c.people.map((p) => [p.id, -99]));
   for (const [k, v] of finfo) if (v.onCall) { onCall.set(k, true); const pid = k.split("|")[0]; count.set(pid, (count.get(pid) ?? 0) + 1); }
-  c.days.forEach((d, di) => {
+  if (s.reperibilita) c.days.forEach((d, di) => {
     if ([...finfo].some(([k, v]) => v.onCall && k.endsWith(`|${d}`))) return;
     const cands = c.people.filter((p) => allowed(p.id, d).part !== "nessuna" && (p.weekly_hours ?? 1) > 0 && !noCall.has(`${p.id}|${d}`));
     if (cands.length === 0) return;

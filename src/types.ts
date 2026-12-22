@@ -35,7 +35,7 @@ export type DayPart = "tutto" | "mattina" | "pomeriggio" | "nessuna";
 /** Disponibilità fissa: in quel giorno della settimana (1 = lunedì … 7 = domenica) lavora solo in quella parte. */
 export interface Availability { weekday: number; part: Exclude<DayPart, "tutto">; until?: string | null; note?: string | null }
 
-export type RequestKind = "off" | "ferie" | "solo_mattina" | "solo_pomeriggio" | "non_disponibile" | "non_reperibile" | "extra" | "chiuso";
+export type RequestKind = "off" | "ferie" | "solo_mattina" | "solo_pomeriggio" | "non_disponibile" | "non_reperibile" | "di_turno" | "extra" | "chiuso";
 
 export interface PlanRequest {
   id?: string;
