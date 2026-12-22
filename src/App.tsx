@@ -56,11 +56,18 @@ function Shell({ children }: { children: ReactNode }) {
   );
 }
 
+const NEXT = "staffetta-next";
+
+// Chi non ha fatto l'accesso non vede mai una pagina interna, nemmeno il modulo di accesso: torna alla vetrina.
+// Si ricorda solo il percorso (niente dati), così dopo l'accesso si arriva dove si voleva andare.
 function Private({ children }: { children: ReactNode }) {
   const { gate } = useSession();
+  const loc = useLocation();
   switch (gate) {
     case "loading": return <Loading />;
-    case "out": return <LoginPage />;
+    case "out":
+      try { sessionStorage.setItem(NEXT, loc.pathname + loc.search); } catch { /* niente */ }
+      return <Navigate to="/" replace />;
     case "no-profile": return <BlockedPage disabled={false} />;
     case "disabled": return <BlockedPage disabled />;
     case "mfa-setup": return <MfaSetupPage />;
@@ -73,7 +80,10 @@ function Private({ children }: { children: ReactNode }) {
 function SignIn() {
   const { gate } = useSession();
   if (gate === "loading") return <Loading />;
-  return gate === "out" ? <LoginPage /> : <Navigate to="/" replace />;
+  if (gate === "out") return <LoginPage />;
+  let next = "/";
+  try { next = sessionStorage.getItem(NEXT) || "/"; sessionStorage.removeItem(NEXT); } catch { /* niente */ }
+  return <Navigate to={next.startsWith("/") && !next.startsWith("//") ? next : "/"} replace />;
 }
 
 // Senza accesso la radice è la vetrina; con l'accesso sono i propri turni.
