@@ -29,9 +29,9 @@ export default function RulesTab({ team }: { team: Team }) {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["teams"] }); setSaved(true); },
   });
   const set = (v: Partial<TeamRules>) => { setR({ ...r, ...v }); setSaved(false); };
-  const Rule = ({ k, title, text }: { k: "copertura" | "off_settimanale" | "mezza_giornata" | "spezzati"; title: string; text: string }) => (
+  const Rule = ({ k, title, text }: { k: "copertura" | "off_settimanale" | "mezza_giornata" | "spezzati" | "completa_full_time"; title: string; text: string }) => (
     <label className="flex cursor-pointer gap-3 px-3 py-3">
-      <input type="checkbox" className="mt-1" checked={r[k]} onChange={(e) => set({ [k]: e.target.checked })} />
+      <input type="checkbox" className="mt-1" checked={!!r[k]} onChange={(e) => set({ [k]: e.target.checked })} />
       <span><span className="block font-medium">{title}</span><span className="block text-sm muted">{text}</span></span>
     </label>
   );
@@ -76,6 +76,7 @@ export default function RulesTab({ team }: { team: Team }) {
         {fields.rules.includes("copertura") && <Rule k="copertura" title="Tutti i servizi coperti" text="Ogni servizio aperto deve avere almeno le persone indicate nella scheda Servizi, più quelle in più chieste nelle esigenze." />}
         {fields.rules.includes("off_settimanale") && <Rule k="off_settimanale" title="Un giorno off a settimana" text="Si lavora 6 giorni su 7. Le ferie non contano come off." />}
         {fields.rules.includes("mezza_giornata") && <Rule k="mezza_giornata" title="Mezza giornata prima e dopo l'off" text={`Il giorno prima dell'off si lavora solo di mattina (entro le ${r.cambio_mattina}), il giorno dopo solo dal pomeriggio: così l'off diventa quasi due giorni.`} />}
+        {fields.rules.includes("completa_full_time") && <Rule k="completa_full_time" title="I full time fanno tutti i loro servizi" text={`Ogni full time fa ${r.servizi_full} servizi al giorno anche dove il minimo è già coperto; se serve uno spezzato per arrivarci, lo fa. Spegni per lasciare un servizio solo dove basta così.`} />}
         {fields.rules.includes("spezzati") && <Rule k="spezzati" title="Spezzati solo se servono, uguali per tutti" text="La proposta evita gli spezzati; se non se ne può fare a meno li divide in modo uguale tra i full time, nella settimana e su tutto il periodo." />}
       </div>
 

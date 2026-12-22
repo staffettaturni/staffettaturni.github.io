@@ -16,15 +16,15 @@ const BASE_ONE: TeamRules = { ...GENERIC_RULES, off_settimanale: true, riposo_or
 export const RULES_BY_CATEGORY: Record<string, TeamRules> = {
   hotel_ristoranti: HOTEL_RULES,
   ricevimento: BASE_ONE,
-  ristorazione: { ...BASE_ONE, spezzati: true, riposo_ore: 10 },
+  ristorazione: { ...BASE_ONE, spezzati: true, riposo_ore: 10, servizi_full: 2, completa_full_time: true }, // un full time fa due servizi al giorno (pranzo e cena, o colazione e cena)
   farmacia: BASE_ONE,
   generico: GENERIC_RULES,
 };
 /** Quali regole ha senso mostrare per ogni categoria (le altre restano spente). */
-export const RULE_FIELDS: Record<string, { rules: ("copertura" | "off_settimanale" | "mezza_giornata" | "spezzati")[]; params: ("cambio_mattina" | "pausa_spezzato" | "servizi_full" | "servizi_part")[] }> = {
+export const RULE_FIELDS: Record<string, { rules: ("copertura" | "off_settimanale" | "mezza_giornata" | "spezzati" | "completa_full_time")[]; params: ("cambio_mattina" | "pausa_spezzato" | "servizi_full" | "servizi_part")[] }> = {
   hotel_ristoranti: { rules: ["copertura", "off_settimanale", "mezza_giornata", "spezzati"], params: ["cambio_mattina", "pausa_spezzato", "servizi_full", "servizi_part"] },
   ricevimento: { rules: ["copertura", "off_settimanale"], params: [] },
-  ristorazione: { rules: ["copertura", "off_settimanale", "spezzati"], params: ["pausa_spezzato"] },
+  ristorazione: { rules: ["copertura", "off_settimanale", "spezzati", "completa_full_time"], params: ["pausa_spezzato", "servizi_full", "servizi_part"] },
   farmacia: { rules: [], params: [] },
   generico: { rules: ["copertura"], params: [] },
 };
@@ -444,7 +444,10 @@ function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): P
       for (let round = 0; round < cap(p); round++) {
         const cur = day.get(`${p.id}|${d}`) ?? [];
         if (cur.filter((x) => x.counts_as_work).length >= cap(p)) break;
-        const opts = slots.filter((s) => ix.open(d, s) && can(p, d, s) && halfRule(p, d, s) === 0 && !(cur.length > 0 && isSplitDay([...cur, s], r)));
+        const all = slots.filter((s) => ix.open(d, s) && can(p, d, s) && halfRule(p, d, s) === 0);
+        let opts = all.filter((s) => !(cur.length > 0 && isSplitDay([...cur, s], r)));
+        // un full time deve fare i suoi servizi: se non c'è altro che uno spezzato e le regole lo ammettono, meglio quello che un servizio solo
+        if (opts.length === 0 && cur.length > 0 && r.spezzati && r.completa_full_time) opts = all;
         if (opts.length === 0) break;
         opts.sort((a, b) => surplus(d, a) - surplus(d, b) || (cur.some((x) => x.service_id === b.service_id) ? 1 : 0) - (cur.some((x) => x.service_id === a.service_id) ? 1 : 0) || rand() * rnd - 0.5 * rnd);
         add(p.id, d, opts[0]);
@@ -458,7 +461,7 @@ function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): P
       const sts = day.get(`${p.id}|${d}`) ?? [];
       v += sts.reduce((n, x) => n + halfRule(p, d, x), 0) * 60;
       if (isSplitDay(sts, r)) v += 25 + 20 * (splitsIn(p.id, d) - 1);
-      if (allowed(p, d) !== "nessuna" && sts.length < cap(p)) v += 2;
+      if (allowed(p, d) !== "nessuna" && sts.length < cap(p)) v += r.completa_full_time ? 40 * (cap(p) - sts.length) : 2; // un full time col servizio in meno pesa più di uno spezzato
     }
     return v;
   };

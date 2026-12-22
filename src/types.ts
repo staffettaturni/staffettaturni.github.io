@@ -16,6 +16,7 @@ export interface TeamRules {
   cambio_mattina: string;      // "HH:MM": prima è mattina, dopo è pomeriggio
   servizi_full: number;        // servizi al giorno di un full time
   servizi_part: number;        // servizi al giorno di un part time
+  completa_full_time?: boolean; // un full time fa tutti i suoi servizi, anche con uno spezzato e anche dove il minimo è già coperto
   riposo_ore: number;          // ore di riposo tra un giorno e il successivo (0 = non conta)
 }
 

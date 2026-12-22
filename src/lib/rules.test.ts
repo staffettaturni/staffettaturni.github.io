@@ -185,3 +185,39 @@ describe("proposta per le hostess", { timeout: 90_000 }, () => {
     expect(RULE_FIELDS.hotel_ristoranti.params).toContain("servizi_full");
   });
 });
+
+describe("ristorazione: i full time fanno due servizi", () => {
+  it("regole di base e campi visibili", () => {
+    expect(rulesFor("ristorazione")).toMatchObject({ servizi_full: 2, servizi_part: 1 });
+    expect(RULE_FIELDS.ristorazione.params).toEqual(expect.arrayContaining(["servizi_full", "servizi_part"]));
+  });
+});
+
+describe("ristorazione, team di prova di Sicania Sala", { timeout: 90_000 }, () => {
+  const RR = rulesFor("ristorazione", { cambio_mattina: "14:00", pausa_spezzato: 2 });
+  const sl = [slot("Colazione 1", "sala", "07:00", "11:00", 1), slot("Pranzo", "sala", "12:30", "15:30", 2), slot("Cena 1", "sala", "18:30", "22:30", 2), slot("Cena 2", "sala", "19:00", "23:00", 1)];
+  const ps = people(6);
+  it("con due servizi per i full time la proposta li fa lavorare due volte al giorno, anche dove il minimo è già coperto", () => {
+    const ctx = { days: WEEK, people: ps, slots: sl, requests: [], rules: RR };
+    const res = propose(ctx, []);
+    const per = new Map<string, number>();
+    for (const a of res.assignments) per.set(`${a.person_id}|${a.day}`, (per.get(`${a.person_id}|${a.day}`) ?? 0) + 1);
+    const days = [...per.values()];
+    expect(days.length).toBeGreaterThan(0);
+    const singles = days.filter((x) => x < 2).length;
+    expect(singles / days.length).toBeLessThan(0.35);
+    expect(findSingles(ctx, res.assignments).length).toBe(singles);
+  });
+  it("con un servizio solo non succede niente e non segnala", () => {
+    const ctx = { days: WEEK, people: ps, slots: sl, requests: [], rules: { ...RR, servizi_full: 1 } };
+    const res = propose(ctx, []);
+    expect(findSingles(ctx, res.assignments)).toEqual([]);
+  });
+});
+
+describe("ristorazione: la regola si può spegnere", { timeout: 90_000 }, () => {
+  it("rulesFor la accende solo per la ristorazione", () => {
+    expect(rulesFor("ristorazione").completa_full_time).toBe(true);
+    expect(rulesFor("hotel_ristoranti").completa_full_time).toBeFalsy();
+  });
+});
