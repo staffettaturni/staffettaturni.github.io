@@ -64,3 +64,7 @@ La proposta mette al primo posto la vita delle persone, ma sempre dopo la copert
 - **Carico di ognuno** in fondo al piano (giorni, spezzati, weekend, festivi, riposi corti) e dentro il risultato della proposta. Weekend = sabato o domenica lavorati (conta una volta); festivi = nazionali italiani con Pasquetta.
 - Scartati su indicazione di Martina: tetto ai giorni consecutivi, rotazione dei weekend, settimane pesanti di fila.
 - Le richieste approvate sono vincoli; il planner può toglierle (pulsante «Togli» nelle Esigenze).
+
+## D-23 Spezzati: solo un avviso; resoconto visibile a tutti (22/12/2026, Martina)
+- Gli spezzati uguali sono un obiettivo della proposta, mai un blocco: il planner può dare più spezzati a una persona, l'app lo **segnala** (avviso nel Controllo e riga rossa sopra il carico, sia per la settimana sia per tutto il periodo).
+- Il **resoconto di ognuno** (giorni, spezzati, weekend, festivi, riposi corti) è visibile anche ai membri e a chi apre il link, in fondo al piano pubblicato. Per calcolarlo la versione pubblicata porta categoria e regole del team (migrazione 0010); le versioni già pubblicate usano i valori di base dell'hotel.

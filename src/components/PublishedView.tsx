@@ -8,6 +8,8 @@ import { DayView, PlanGrid } from "./PlanGrid";
 import { personName } from "@/lib/people";
 import { ShiftChip, Tabs } from "./ui";
 import { download, slug } from "./download";
+import { SummaryTable } from "./SummaryTable";
+import { rulesFor, type Ctx } from "@/lib/rules";
 
 type Mode = "persona" | "giorno" | "griglia";
 
@@ -23,6 +25,10 @@ export function PublishedView({ snap, previous, me }: { snap: Snapshot; previous
   const svc = useMemo(() => new Map(snap.services.map((s) => [s.id, s.name])), [snap]);
   const tot = useMemo(() => totals(snap.assignments, snap.shift_types), [snap]);
 
+  const summaryCtx: Ctx = useMemo(() => ({
+    days, slots: snap.shift_types, requests: [], rules: rulesFor(snap.category ?? "hotel_ristoranti", snap.rules),
+    people: snap.people.map((p) => ({ ...p, team_id: snap.team.id })),
+  }), [snap, days]);
   const mine = person ? snap.assignments.filter((a) => a.person_id === person) : [];
   const personObj = snap.people.find((p) => p.id === person);
 
@@ -117,6 +123,11 @@ export function PublishedView({ snap, previous, me }: { snap: Snapshot; previous
         <p className="mt-3 text-xs muted"><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-signal align-middle" /> cambiato rispetto alla versione {snap.plan.version - 1}</p>
       )}
       <Legend snap={snap} />
+      <section className="mt-6">
+        <h3 className="mb-2 text-sm font-medium">Resoconto di ognuno nel periodo</h3>
+        <SummaryTable ctx={summaryCtx} assignments={snap.assignments} />
+        <p className="mt-2 text-xs muted">Il weekend conta una volta se si lavora sabato o domenica. I festivi sono quelli nazionali. In grassetto chi ne ha di più.</p>
+      </section>
     </div>
   );
 }

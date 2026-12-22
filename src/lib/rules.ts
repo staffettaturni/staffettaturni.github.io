@@ -205,7 +205,21 @@ export function check(c: Ctx, assignments: Assignment[]): Issue[] {
       if (max - lo > 1) out.push({ level: "avviso", day: w[0], text: `Spezzati non distribuiti in modo uguale nella settimana del ${short(w[0])}: ${per.filter((x) => x.n > 0).map((x) => `${names.get(x.p.id)} ${x.n}`).join(", ")}` });
     }
   }
+  const sp = splitSpread(c, assignments);
+  if (r.spezzati && sp && sp.max - sp.min > 1 && weeksOf(c.days).length > 1) {
+    out.push({ level: "avviso", text: `Spezzati non uguali nel periodo: ${sp.hi.join(", ")} ${sp.max}, ${sp.lo.join(", ")} ${sp.min}` });
+  }
   return out;
+}
+
+/** Spezzati dei full time nel periodo: chi ne ha di più e chi di meno (null se non c'è confronto). */
+export function splitSpread(c: Ctx, assignments: Assignment[]): { max: number; min: number; hi: string[]; lo: string[] } | null {
+  const rows = summarize(c, assignments);
+  const full = rows.filter((x) => c.people.find((p) => p.id === x.person_id)?.contract !== "part");
+  if (full.length < 2) return null;
+  const max = Math.max(...full.map((x) => x.splits)), min = Math.min(...full.map((x) => x.splits));
+  const nm = (id: string) => { const p = c.people.find((x) => x.id === id)!; return p.first_name; };
+  return { max, min, hi: full.filter((x) => x.splits === max).map((x) => nm(x.person_id)), lo: full.filter((x) => x.splits === min).map((x) => nm(x.person_id)) };
 }
 
 const short = (d: string) => `${parseDay(d).getUTCDate()}/${parseDay(d).getUTCMonth() + 1}`;

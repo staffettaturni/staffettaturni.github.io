@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Person, PlanRequest, ShiftType } from "@/types";
-import { HOTEL_RULES, check, findSingles, isSplitDay, partOf, propose, spans, summarize, restBetween } from "./rules";
+import { HOTEL_RULES, check, findSingles, isSplitDay, partOf, propose, spans, summarize, restBetween, splitSpread } from "./rules";
 import { eachDay } from "./dates";
 
 const R = HOTEL_RULES;
@@ -154,5 +154,15 @@ describe("proposta per le hostess", { timeout: 90_000 }, () => {
     const asg = ["2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28"].map((day) => ({ person_id: "p0", day, shift_type_id: SC.id, service_id: null }));
     const [x] = summarize(ctx, asg);
     expect(x).toMatchObject({ days: 4, weekends: 1, holidays: 2 });
+  });
+
+  it("spezzati scelti a mano: nessun blocco, solo un avviso per il periodo", () => {
+    const days = eachDay("2027-01-04", "2027-01-17");
+    const ctx = { days, people: people(2), slots: SLOTS, requests: [], rules: R };
+    const asg = ["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07"].flatMap((day) => [SP, SD].map((s) => ({ person_id: "p0", day, shift_type_id: s.id, service_id: null })));
+    expect(splitSpread(ctx, asg)).toMatchObject({ max: 4, min: 0, hi: ["P0"], lo: ["P1"] });
+    const issues = check(ctx, asg);
+    expect(issues.some((i) => i.level === "avviso" && i.text.includes("Spezzati non uguali nel periodo"))).toBe(true);
+    expect(issues.some((i) => i.text.includes("Spezzati non uguali nel periodo") && i.level === "errore")).toBe(false);
   });
 });

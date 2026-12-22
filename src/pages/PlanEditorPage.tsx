@@ -8,9 +8,10 @@ import {
   archivePlan, createShareLink, getPlan, listAssignments, listPeople, listPlans, listRequests, listServices, listShareLinks, listShiftTypes,
   listTeams, listVersions, publishPlan, revokeShareLink, setCells, updatePlan, type CellWrite,
 } from "@/data/api";
-import { buildIndex, check as checkRules, findSingles, fitsPart, rulesFor, type Ctx } from "@/lib/rules";
+import { buildIndex, check as checkRules, findSingles, fitsPart, rulesFor, splitSpread, type Ctx } from "@/lib/rules";
 import { SinglesSheet } from "./plan/SinglesSheet";
-import { CellPicker, ControlSheet, ProposeSheet, RequestsSheet, SummaryTable } from "./plan/PlanTools";
+import { CellPicker, ControlSheet, ProposeSheet, RequestsSheet } from "./plan/PlanTools";
+import { SummaryTable } from "@/components/SummaryTable";
 import { addDays, daysBetween, dayLong, dayShort, eachDay, todayRome } from "@/lib/dates";
 import { cellKey, diffCells } from "@/lib/diff";
 import { fillCycle, suggestedShift } from "@/lib/cycle";
@@ -72,6 +73,7 @@ export default function PlanEditorPage() {
     ? { days: eachDay(plan.data.start_date, plan.data.end_date), people: people.data, slots: types.data, requests: requests.data ?? [], rules }
     : null), [plan.data, people.data, types.data, requests.data, rules]);
   const issues = useMemo(() => (ctx && assignments.data ? checkRules(ctx, assignments.data) : []), [ctx, assignments.data]);
+  const spread = useMemo(() => (ctx && assignments.data ? splitSpread(ctx, assignments.data) : null), [ctx, assignments.data]);
   const singles = useMemo(() => (ctx && assignments.data ? findSingles(ctx, assignments.data) : []), [ctx, assignments.data]);
   const fillable = useMemo(() => singles.filter((s) => s.options.length > 0), [singles]);
   const solo = useMemo(() => new Set(fillable.map((s) => cellKey(s.person_id, s.day))), [fillable]);
@@ -189,8 +191,11 @@ export default function PlanEditorPage() {
           {solo.size > 0 && <p className="mt-2 text-xs text-signal">Riquadro rosso tratteggiato: full time con un turno solo.</p>}
           {write.isPending && <p className="mt-2 text-xs muted">Salvataggio…</p>}
           {ctx && list.length > 0 && (
-            <details className="mt-6">
+            <details className="mt-6" open={!!spread && spread.max - spread.min > 1}>
               <summary className="cursor-pointer text-sm font-medium">Carico di ognuno nel periodo</summary>
+              {spread && spread.max - spread.min > 1 && rules.spezzati && (
+                <p className="mt-2 text-sm text-signal">Spezzati non uguali: {spread.hi.join(", ")} {spread.max}, {spread.lo.join(", ")} {spread.min}. Puoi lasciarli così, è solo un avviso.</p>
+              )}
               <div className="mt-2"><SummaryTable ctx={{ ...ctx, people: ctx.people.filter((x) => visiblePeople.some((v) => v.id === x.id)) }} assignments={list} /></div>
               <p className="mt-2 text-xs muted">Il weekend conta una volta se si lavora sabato o domenica. I festivi sono quelli nazionali. In grassetto chi ne ha di più.</p>
             </details>

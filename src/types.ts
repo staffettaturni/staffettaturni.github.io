@@ -110,6 +110,8 @@ export interface Assignment {
 export interface Snapshot {
   format: 1;
   team: { id: string; name: string };
+  category?: Category;          // dalla versione del 22/12/2026
+  rules?: Partial<TeamRules>;
   plan: { id: string; name: string; start_date: string; end_date: string; version: number };
   people: Pick<Person, "id" | "first_name" | "last_name">[];
   shift_types: ShiftType[];
