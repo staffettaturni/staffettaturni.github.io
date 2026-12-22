@@ -66,7 +66,7 @@ export const auth = {
   },
   async changePassword(password: string) {
     const { error } = await supabase.auth.updateUser({ password });
-    if (error) throw new Error(/should be different/i.test(error.message) ? "La nuova password deve essere diversa da quella provvisoria." : /at least/i.test(error.message) ? "Almeno 10 caratteri." : error.message);
+    if (error) throw new Error(/should be different/i.test(error.message) ? "La nuova password deve essere diversa da quella provvisoria." : /at least/i.test(error.message) ? "Almeno 12 caratteri." : error.message);
     check(await supabase.rpc("password_changed"));
   },
   async signOut() {

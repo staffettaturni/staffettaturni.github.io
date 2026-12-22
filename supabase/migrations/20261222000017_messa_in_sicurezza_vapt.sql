@@ -59,7 +59,10 @@ begin
 end $$;
 create trigger people_private_check before insert on public.people_private for each row execute function public.tg_people_private_check();
 revoke execute on function public.tg_people_private_check() from public, anon, authenticated;
-revoke select (contact, availability) on public.people from authenticated;
+-- il permesso di lettura era sulla tabella intera: va tolto e ridato colonna per colonna, senza contatto e disponibilità
+revoke select on public.people from authenticated;
+grant select (id, team_id, first_name, last_name, user_id, sort_order, deleted_at, contract, excluded_shift_types, weekly_hours, created_at, updated_at, created_by)
+  on public.people to authenticated;
 revoke insert (contact, availability), update (contact, availability) on public.people from authenticated;
 
 CREATE OR REPLACE FUNCTION public.delete_my_account()
@@ -126,3 +129,54 @@ begin
 end $$;
 create trigger membership_person_check before insert or update of person_id on public.team_memberships for each row execute function public.tg_membership_person_check();
 revoke execute on function public.tg_membership_person_check() from public, anon, authenticated;
+
+-- 7) L'eliminazione definitiva di un account porta via anche i contatti riservati ------------------------------------
+CREATE OR REPLACE FUNCTION public.purge_account(p_user uuid, p_dry boolean DEFAULT true)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'auth'
+AS $function$
+declare teams_ids uuid[]; users_ids uuid[]; res jsonb;
+begin
+  if exists (select 1 from public.profiles where user_id = p_user and is_superadmin) then
+    raise exception 'Un amministratore non si elimina';
+  end if;
+  select coalesce(array_agg(id), '{}') into teams_ids from public.teams where owner_id = p_user;
+  select array_agg(distinct u) into users_ids from (
+    select p_user as u
+    union
+    select m.user_id from public.team_memberships m
+    join public.profiles pr on pr.user_id = m.user_id and not pr.is_superadmin and not pr.can_create_teams
+    where m.team_id = any(teams_ids) and m.user_id is not null
+      and not exists (select 1 from public.team_memberships o where o.user_id = m.user_id and o.deleted_at is null and o.team_id <> all(teams_ids))
+  ) x;
+  res := jsonb_build_object(
+    'teams', (select coalesce(jsonb_agg(name order by name), '[]') from public.teams where id = any(teams_ids)),
+    'accounts', (select coalesce(jsonb_agg(email order by email), '[]') from public.profiles where user_id = any(users_ids)),
+    'plans', (select count(*) from public.plans where team_id = any(teams_ids)));
+  if p_dry then return res; end if;
+
+  perform set_config('staffetta.elimina', 'si', true);
+  delete from public.audit_log where row_id = any(users_ids) or user_id = any(users_ids)
+    or coalesce(new_row->>'team_id', old_row->>'team_id') = any(teams_ids::text[]) or row_id = any(teams_ids);
+  delete from public.notifications where team_id = any(teams_ids) or user_id = any(users_ids);
+  delete from public.member_requests where team_id = any(teams_ids) or user_id = any(users_ids);
+  delete from public.assignments where team_id = any(teams_ids);
+  delete from public.plan_requests where team_id = any(teams_ids);
+  delete from public.plan_versions where team_id = any(teams_ids);
+  delete from public.share_links where team_id = any(teams_ids);
+  delete from public.invites where team_id = any(teams_ids);
+  delete from public.plans where team_id = any(teams_ids);
+  delete from public.team_memberships where team_id = any(teams_ids) or user_id = any(users_ids);
+  update public.people set user_id = null where user_id = any(users_ids);
+  delete from public.people_private where team_id = any(teams_ids);
+    delete from public.people where team_id = any(teams_ids);
+  delete from public.shift_types where team_id = any(teams_ids);
+  delete from public.services where team_id = any(teams_ids);
+  delete from public.teams where id = any(teams_ids);
+  delete from auth.users where id = any(users_ids);  -- il profilo cade a cascata
+  return res;
+end $function$;
+revoke execute on function public.purge_account(uuid, boolean) from public, anon, authenticated;
+grant execute on function public.purge_account(uuid, boolean) to service_role;

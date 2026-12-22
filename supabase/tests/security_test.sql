@@ -38,9 +38,9 @@ end $$;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated","aal":"aal2"}';
 do $$
-declare tok text; v int;
+declare tok text; ver int;
 begin
-  v := public.publish_plan((select v from ctx where k = 'plan_a')::uuid);
+  ver := public.publish_plan((select v from ctx where k = 'plan_a')::uuid);
   tok := public.create_share_link((select v from ctx where k = 'plan_a')::uuid);
   insert into ctx values ('tok', tok);
   insert into esito(test, ok) values ('planner A legge il suo link', public.get_shared_plan(tok) is not null);

@@ -95,7 +95,7 @@ export function ChangePasswordForm({ onDone, first }: { onDone: () => void; firs
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   async function save() {
-    if (a.length < 10) return setError(new Error("Almeno 10 caratteri."));
+    if (a.length < 12) return setError(new Error("Almeno 12 caratteri."));
     if (a !== b) return setError(new Error("Le due password non coincidono."));
     setBusy(true); setError(null);
     try { await auth.changePassword(a); setA(""); setB(""); onDone(); } catch (e) { setError(e); } finally { setBusy(false); }
@@ -106,7 +106,7 @@ export function ChangePasswordForm({ onDone, first }: { onDone: () => void; firs
       <input id="np" className="input" type="password" autoComplete="new-password" value={a} onChange={(e) => setA(e.target.value)} />
       <label className="label mt-3" htmlFor="np2">Ripetila</label>
       <input id="np2" className="input" type="password" autoComplete="new-password" value={b} onChange={(e) => setB(e.target.value)} />
-      <p className="mt-2 text-xs muted">Almeno 10 caratteri. Una frase di quattro parole va benissimo.</p>
+      <p className="mt-2 text-xs muted">Almeno 12 caratteri. Una frase di quattro parole va benissimo.</p>
       <ErrorText error={error} />
       <button className="btn btn-primary mt-4 h-11 w-full" disabled={busy}>{busy ? "Salvataggio…" : "Salva la password"}</button>
     </form>

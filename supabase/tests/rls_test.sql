@@ -274,19 +274,31 @@ reset request.jwt.claims;
 select set_config('staffetta.elimina', '', true);
 set local role authenticated;
 
--- ---------- anonimo: link ----------
+-- ---------- anonimo: il link NON si apre; chi ha l'accesso al team sì ----------
 reset request.jwt.claims;
 set local role anon;
 
 do $$
 begin
-  insert into esito(test, ok) values ('link apre l''ultima versione pubblicata', (public.get_shared_plan((select v from ctx where k = 'link'))->'plan'->>'version')::int = 2);
-  insert into esito(test, ok) values ('token sbagliato non apre nulla', public.get_shared_plan('sbagliato') is null);
+  begin
+    perform public.get_shared_plan((select v from ctx where k = 'link'));
+    insert into esito(test, ok) values ('anonimo non apre il link', false);
+  exception when insufficient_privilege then insert into esito(test, ok) values ('anonimo non apre il link', true);
+  end;
   begin
     perform 1 from public.teams;
     insert into esito(test, ok) values ('anonimo non legge le tabelle', false);
   exception when insufficient_privilege then insert into esito(test, ok) values ('anonimo non legge le tabelle', true);
   end;
+end $$;
+
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated","aal":"aal2"}';
+do $$
+begin
+  insert into esito(test, ok) values ('il link apre l''ultima versione pubblicata a chi è del team', (public.get_shared_plan((select v from ctx where k = 'link'))->'plan'->>'version')::int = 2);
+  insert into esito(test, ok) values ('token sbagliato non apre nulla', public.get_shared_plan('sbagliato') is null);
 end $$;
 
 -- ---------- farmacia: orari liberi e ore di contratto ----------
