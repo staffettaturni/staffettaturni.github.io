@@ -30,6 +30,7 @@ export default function TeamPage() {
   const waiting = planner ? (pending.data ?? []).filter((r) => r.status === "in_attesa").length : 0;
 
   const hotel = team?.category === "hotel_ristoranti";
+  const farm = team?.category === "farmacia";
   if (teams.isLoading) return <Loading />;
   if (!team) return <p className="text-sm muted">Team non trovato. <Link className="underline" to="/">Torna all'inizio</Link></p>;
 
@@ -40,8 +41,10 @@ export default function TeamPage() {
       <Tabs<Tab> value={current} onChange={setTab} items={planner ? [
         { value: "piani", label: "Piani" },
         { value: "persone", label: "Persone" },
-        { value: "turni", label: hotel ? "Servizi" : "Turni" },
-        { value: "servizi", label: hotel ? "Ristoranti" : "Reparti" },
+        ...(farm ? [] : [
+          { value: "turni" as Tab, label: hotel ? "Servizi" : "Turni" },
+          { value: "servizi" as Tab, label: hotel ? "Ristoranti" : "Reparti" },
+        ]),
         { value: "regole", label: "Regole" },
         { value: "accessi", label: "Account" },
         { value: "pubblicati", label: "Pubblicati" },

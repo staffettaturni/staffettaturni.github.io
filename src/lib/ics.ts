@@ -58,7 +58,9 @@ export function buildIcs(opts: {
     const st = map.get(a.shift_type_id);
     if (!st) continue;
     const service = a.service_id ? opts.serviceNames?.[a.service_id] : undefined;
-    segments(a.day, st).forEach((seg, i) => {
+    // farmacia: l'orario è quello scritto nella casella, non quello del tipo di turno
+    const own = a.start_time && a.end_time ? { ...st, start_time: a.start_time, end_time: a.end_time, start_time2: a.start_time2 ?? null, end_time2: a.end_time2 ?? null } : st;
+    segments(a.day, own).forEach((seg, i) => {
       const title = `${st.name}${service ? ` · ${service}` : ""} · ${opts.teamName}`;
       lines.push(
         "BEGIN:VEVENT",

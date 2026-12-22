@@ -7,5 +7,5 @@ Martina ha chiesto di lasciarle da parte; si riprendono quando ne parlano insiem
 3. **Notifica sul telefono** (a schermo bloccato): possibile solo se l'app viene aggiunta alla schermata Home; richiede chiavi sul server.
 4. **Dominio `staffetta.eu`**: registrazione, DNS, collegamento a GitHub Pages, aggiornamento degli indirizzi ammessi nelle due funzioni, scadenza del rinnovo del primo anno.
 5. **Account**: Martina come amministratore (Filippo la invita da Utenti), mail vera di Filippo al posto di quella provvisoria.
-6. **Regole della farmacia** (turni di guardia, domeniche e festivi) e i campi di Ricevimento e Ristorazione, da raccogliere con Martina.
+6. **Farmacia** fatta il 22/12 (D-25); restano da chiarire con Martina il giro delle farmacie di turno (domeniche e festivi) e i campi di Ricevimento e Ristorazione.
 7. **Giorni di chiusura settimanale** di Chang Thai ed El Dorado (non ancora detti).

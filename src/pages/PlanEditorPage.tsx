@@ -6,7 +6,7 @@ import clsx from "clsx";
 import type { Assignment, Plan } from "@/types";
 import {
   archivePlan, createShareLink, getPlan, listAssignments, listPeople, listPlans, listRequests, listServices, listShareLinks, listShiftTypes,
-  listMemberRequests, listMemberships, listTeams, listVersions, publishPlan, revokeShareLink, setCells, updatePlan, type CellWrite,
+  listMemberRequests, listMemberships, listTeams, listVersions, publishPlan, revokeShareLink, setCells, setFarmaciaCells, updatePlan, type CellWrite,
 } from "@/data/api";
 import { buildIndex, check as checkRules, findSingles, fitsPart, rulesFor, splitSpread, type Ctx } from "@/lib/rules";
 import { SinglesSheet } from "./plan/SinglesSheet";
@@ -17,6 +17,8 @@ import { cellKey, diffCells } from "@/lib/diff";
 import { fillCycle, suggestedShift } from "@/lib/cycle";
 import { formatHours, timeLabel, totals } from "@/lib/shifts";
 import { DayView, PlanGrid } from "@/components/PlanGrid";
+import { FarmaciaCellSheet, FarmaciaDay, FarmaciaProposeSheet, FarmaciaSummary, FarmaciaWeek, type FarmaciaCellValue } from "@/components/FarmaciaViews";
+import { checkFarmacia, dayInfoMap, farmaciaSettings, infoOf, typeIdsOf, type FCtx } from "@/lib/farmacia";
 import { personName } from "@/lib/people";
 import { Legend } from "@/components/PublishedView";
 import { appUrl, copyText, shareOrCopy } from "@/components/download";
@@ -49,6 +51,10 @@ export default function PlanEditorPage() {
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["assignments", planId] });
   };
+  const writeFarm = useMutation({
+    mutationFn: (cells: Parameters<typeof setFarmaciaCells>[1]) => setFarmaciaCells(plan.data!, cells, assignments.data ?? [], typeIdsOf(types.data ?? [])),
+    onSettled: refresh,
+  });
   const write = useMutation({
     mutationFn: (cells: CellWrite[]) => setCells(plan.data!, cells, assignments.data ?? []),
     onSettled: refresh,
@@ -56,6 +62,8 @@ export default function PlanEditorPage() {
   const team = teams.data?.find((t) => t.id === teamId);
   const rules = useMemo(() => rulesFor(team?.category, team?.settings?.rules), [team]);
   const hotel = team?.category === "hotel_ristoranti";
+  const farm = team?.category === "farmacia";
+  const fset = useMemo(() => farmaciaSettings(team?.settings?.farmacia), [team]);
 
   const days = useMemo(() => (plan.data ? eachDay(plan.data.start_date, plan.data.end_date) : []), [plan.data]);
   const published = versions.data?.[0]?.snapshot;
@@ -81,19 +89,20 @@ export default function PlanEditorPage() {
   const ctx: Ctx | null = useMemo(() => (plan.data && people.data && types.data
     ? { days: eachDay(plan.data.start_date, plan.data.end_date), people: people.data, slots: types.data, requests: allRequests, rules }
     : null), [plan.data, people.data, types.data, allRequests, rules]);
-  const issues = useMemo(() => (ctx && assignments.data ? checkRules(ctx, assignments.data) : []), [ctx, assignments.data]);
-  const spread = useMemo(() => (ctx && assignments.data ? splitSpread(ctx, assignments.data) : null), [ctx, assignments.data]);
-  const singles = useMemo(() => (ctx && assignments.data ? findSingles(ctx, assignments.data) : []), [ctx, assignments.data]);
+  const fctx: FCtx | null = useMemo(() => (farm && ctx ? { days: ctx.days, people: ctx.people, requests: ctx.requests, settings: fset, riposo_ore: rules.riposo_ore ?? 0 } : null), [farm, ctx, fset, rules]);
+  const issues = useMemo(() => (fctx && assignments.data ? checkFarmacia(fctx, assignments.data, types.data ?? []) : ctx && assignments.data ? checkRules(ctx, assignments.data) : []), [fctx, ctx, assignments.data, types.data]);
+  const spread = useMemo(() => (!farm && ctx && assignments.data ? splitSpread(ctx, assignments.data) : null), [ctx, assignments.data, farm]);
+  const singles = useMemo(() => (!farm && ctx && assignments.data ? findSingles(ctx, assignments.data) : []), [ctx, assignments.data, farm]);
   const fillable = useMemo(() => singles.filter((s) => s.options.length > 0), [singles]);
   const solo = useMemo(() => new Set(fillable.map((s) => cellKey(s.person_id, s.day))), [fillable]);
   const index = useMemo(() => (ctx ? buildIndex(ctx) : null), [ctx]);
-  const flagged = useMemo(() => new Set(issues.filter((i) => i.person_id && i.day).map((i) => cellKey(i.person_id!, i.day!))), [issues]);
+  const flagged = useMemo(() => new Set(issues.filter((i) => i.person_id && i.day && !(farm && i.text.includes("contratto"))).map((i) => cellKey(i.person_id!, i.day!))), [issues, farm]);
   const need = useMemo(() => {
-    if (!ctx || !index || !ctx.slots.some((s) => s.min_staff != null)) return undefined;
+    if (farm || !ctx || !index || !ctx.slots.some((s) => s.min_staff != null)) return undefined;
     const m = new Map<string, number>();
     for (const d of ctx.days) for (const s of index.workSlots) if (s.min_staff != null || !index.open(d, s)) m.set(`${d}|${s.id}`, index.need(d, s));
     return m;
-  }, [ctx, index]);
+  }, [ctx, index, farm]);
 
   if ([plan, people, types, services, assignments].some((q) => q.isLoading)) return <Loading />;
   const err = [plan, people, types, services, assignments].find((q) => q.error)?.error;
@@ -105,7 +114,7 @@ export default function PlanEditorPage() {
 
   function onCell(personId: string, d: string) {
     const k = cellKey(personId, d);
-    if (selecting) {
+    if (selecting && !farm) {
       const s = new Set(selected);
       if (s.has(k)) s.delete(k); else s.add(k);
       setSelected(s);
@@ -159,7 +168,7 @@ export default function PlanEditorPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button className={clsx("btn", selecting && "btn-primary")} onClick={() => { setSelecting(!selecting); setSelected(new Set()); }}>{selecting ? "Fine selezione" : "Seleziona"}</button>
+          {!farm && <button className={clsx("btn", selecting && "btn-primary")} onClick={() => { setSelecting(!selecting); setSelected(new Set()); }}>{selecting ? "Fine selezione" : "Seleziona"}</button>}
           <button className="btn" onClick={() => setPanel("esigenze")}>Esigenze{(requests.data?.length ?? 0) > 0 && <span className="mono text-xs muted"> {requests.data!.length}</span>}</button>
           <button className="btn" onClick={() => setPanel("proponi")}>Proponi</button>
           <button className={clsx("btn", errorsN > 0 && "border-signal text-signal")} onClick={() => setPanel("controllo")}>
@@ -180,14 +189,21 @@ export default function PlanEditorPage() {
           }}>{multi ? "Scegli servizi" : "Scegli turno"}</button>
         </div>
       )}
-      <ErrorText error={write.error} />
+      <ErrorText error={write.error ?? writeFarm.error} />
 
       {visiblePeople.length === 0 ? (
         <Empty>Prima aggiungi le persone nella scheda <Link className="underline" to={`/team/${teamId}`}>Persone</Link> del team.</Empty>
       ) : (
         <>
           <Tabs value={view} onChange={setView} items={[{ value: "griglia", label: "Griglia" }, { value: "giorno", label: "Giorno" }]} />
-          {view === "griglia" ? (
+          {farm ? (view === "griglia" ? (
+            <FarmaciaWeek days={days} people={visiblePeople} assignments={list} types={st} settings={fset} onCellClick={onCell}
+              changed={p.current_version ? changed : undefined} flagged={flagged} />
+          ) : (
+            <DayPanel days={days} day={day ?? (days.includes(todayRome()) ? todayRome() : days[0])} setDay={setDay}>
+              {(d) => <FarmaciaDay day={d} people={visiblePeople} assignments={list} types={st} settings={fset} onPersonClick={(id) => onCell(id, d)} />}
+            </DayPanel>
+          )) : view === "griglia" ? (
             <PlanGrid days={days} people={visiblePeople} shiftTypes={st} services={sv} assignments={list}
               onCellClick={onCell} selected={selected} changed={p.current_version ? changed : undefined} flagged={flagged} need={need} solo={solo} />
           ) : (
@@ -196,10 +212,17 @@ export default function PlanEditorPage() {
                 onPersonClick={(id) => onCell(id, d)} />}
             </DayPanel>
           )}
-          <Legend snap={{ shift_types: st }} />
+          {!farm && <Legend snap={{ shift_types: st }} />}
           {solo.size > 0 && <p className="mt-2 text-xs text-signal">Riquadro rosso tratteggiato: full time con un turno solo.</p>}
           {write.isPending && <p className="mt-2 text-xs muted">Salvataggio…</p>}
-          {ctx && list.length > 0 && (
+          {farm && fctx && list.length > 0 && (
+            <details className="mt-6" open>
+              <summary className="cursor-pointer text-sm font-medium">Ore di ognuno nel periodo</summary>
+              <div className="mt-2"><FarmaciaSummary days={days} people={visiblePeople} assignments={list} types={st} settings={fset} /></div>
+              <p className="mt-2 text-xs muted">Le ore in più e in meno rispetto al contratto sono nelle colonne rosse: restano scritte anche nelle versioni pubblicate.</p>
+            </details>
+          )}
+          {!farm && ctx && list.length > 0 && (
             <details className="mt-6" open={!!spread && spread.max - spread.min > 1}>
               <summary className="cursor-pointer text-sm font-medium">Carico di ognuno nel periodo</summary>
               {spread && spread.max - spread.min > 1 && rules.spezzati && (
@@ -213,7 +236,7 @@ export default function PlanEditorPage() {
       )}
 
       {/* Scelta del turno per una o più caselle */}
-      <Sheet open={panel === "cella"} onClose={() => setPanel(null)}
+      <Sheet open={panel === "cella" && !farm} onClose={() => setPanel(null)}
         title={target.length === 1 ? `${personName(visiblePeople.find((x) => x.id === target[0].person_id) ?? { first_name: "?", last_name: null })}, ${dayLong(target[0].day)}` : `${target.length} caselle`}>
         {multi ? (
           <CellPicker key={target.map((t) => cellKey(t.person_id, t.day)).join(",")} slots={st} venues={sv}
@@ -246,8 +269,21 @@ export default function PlanEditorPage() {
         </>)}
       </Sheet>
 
+      {farm && panel === "cella" && target.length === 1 && (() => {
+        const t0 = target[0];
+        const x = infoOf(dayInfoMap(list, st), t0.person_id, t0.day);
+        const others = visiblePeople.filter((o) => o.id !== t0.person_id && infoOf(dayInfoMap(list, st), o.id, t0.day).onCall).map((o) => o.first_name);
+        return (
+          <FarmaciaCellSheet key={`${t0.person_id}|${t0.day}|${list.length}`} open onClose={() => setPanel(null)} settings={fset} others={others}
+            title={`${personName(visiblePeople.find((q) => q.id === t0.person_id) ?? { first_name: "?", last_name: null })}, ${dayLong(t0.day)}`}
+            initial={{ blocks: x.blocks, onCall: x.onCall, kind: x.blocks.length ? "turno" : x.ferie ? "ferie" : x.off ? "off" : "" }}
+            onSave={(v: FarmaciaCellValue) => { writeFarm.mutate([{ person_id: t0.person_id, day: t0.day, blocks: v.blocks, onCall: v.onCall, kind: v.kind }]); setPanel(null); }} />
+        );
+      })()}
+      {farm && fctx && <FarmaciaProposeSheet open={panel === "proponi"} onClose={() => setPanel(null)} ctx={fctx} current={list} types={st}
+        onApply={(cells) => { writeFarm.mutate(cells.map((c) => ({ person_id: c.person_id, day: c.day, blocks: c.blocks, onCall: c.onCall, kind: c.kind }))); setPanel(null); }} />}
       <RequestsSheet open={panel === "esigenze"} onClose={() => setPanel(null)} plan={p} people={people.data ?? []} slots={st} venues={sv} requests={requests.data ?? []} hotel={hotel} memberRequests={accepted} />
-      {ctx && <ProposeSheet open={panel === "proponi"} onClose={() => setPanel(null)} ctx={ctx} current={list} onApply={async (cells) => {
+      {!farm && ctx && <ProposeSheet open={panel === "proponi"} onClose={() => setPanel(null)} ctx={ctx} current={list} onApply={async (cells) => {
         setPanel(null);
         await write.mutateAsync(cells);
         const fresh = await assignments.refetch();
@@ -265,7 +301,7 @@ export default function PlanEditorPage() {
       <LinksSheet open={panel === "link"} onClose={() => setPanel(null)} plan={p} />
       <PublishSheet open={panel === "pubblica"} onClose={() => setPanel(null)} plan={p} changes={p.current_version ? (changed?.size ?? 0) : list.length}
         onDone={() => { qc.invalidateQueries({ queryKey: ["plan", planId] }); qc.invalidateQueries({ queryKey: ["versions", teamId] }); qc.invalidateQueries({ queryKey: ["versions", teamId, planId] }); qc.invalidateQueries({ queryKey: ["plans", teamId] }); }} />
-      <OtherSheet open={panel === "altro"} onClose={() => setPanel(null)} plan={p} onCopy={() => setPanel("copia")} onOpen={(x) => setPanel(x)}
+      <OtherSheet farmacia={farm} open={panel === "altro"} onClose={() => setPanel(null)} plan={p} onCopy={() => setPanel("copia")} onOpen={(x) => setPanel(x)}
         onSaved={() => { qc.invalidateQueries({ queryKey: ["plan", planId] }); qc.invalidateQueries({ queryKey: ["plans", teamId] }); }}
         onArchived={() => { qc.invalidateQueries({ queryKey: ["plans", teamId] }); nav(`/team/${teamId}`); }} />
     </div>
@@ -502,21 +538,21 @@ function PublishSheet({ open, onClose, plan, changes, onDone }: { open: boolean;
   );
 }
 
-function OtherSheet({ open, onClose, plan, onCopy, onOpen, onSaved, onArchived }: { open: boolean; onClose: () => void; plan: Plan; onCopy: () => void; onOpen: (p: "link" | "totali" | "ciclo") => void; onSaved: () => void; onArchived: () => void }) {
+function OtherSheet({ farmacia, open, onClose, plan, onCopy, onOpen, onSaved, onArchived }: { farmacia?: boolean; open: boolean; onClose: () => void; plan: Plan; onCopy: () => void; onOpen: (p: "link" | "totali" | "ciclo") => void; onSaved: () => void; onArchived: () => void }) {
   const [name, setName] = useState(plan.name);
   const [ask, setAsk] = useState(false);
   const save = useMutation({ mutationFn: () => updatePlan(plan.id, { name: name.trim() }), onSuccess: () => { onSaved(); onClose(); } });
   const arch = useMutation({ mutationFn: () => archivePlan(plan.id), onSuccess: onArchived });
   return (
     <Sheet open={open} onClose={onClose} title="Altro">
-      <div className="mb-5 grid grid-cols-3 gap-2">
+      <div className={`mb-5 grid gap-2 ${farmacia ? "grid-cols-1" : "grid-cols-3"}`}>
         <button className="btn" onClick={() => onOpen("link")}>Link</button>
-        <button className="btn" onClick={() => onOpen("totali")}>Totali</button>
-        <button className="btn" onClick={() => onOpen("ciclo")}>Ciclo</button>
+        {!farmacia && <button className="btn" onClick={() => onOpen("totali")}>Totali</button>}
+        {!farmacia && <button className="btn" onClick={() => onOpen("ciclo")}>Ciclo</button>}
       </div>
       <Field label="Nome del piano"><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
       <button className="btn w-full" disabled={!name.trim() || save.isPending} onClick={() => save.mutate()}>Salva il nome</button>
-      <button className="btn mt-2 w-full" onClick={onCopy}>Copia i turni da un altro piano</button>
+      {!farmacia && <button className="btn mt-2 w-full" onClick={onCopy}>Copia i turni da un altro piano</button>}
       <button className="btn btn-danger mt-6 w-full" onClick={() => setAsk(true)}>Archivia il piano</button>
       <ErrorText error={save.error ?? arch.error} />
       <Confirm open={ask} onClose={() => setAsk(false)} title="Archiviare il piano?" confirmLabel="Archivia" danger

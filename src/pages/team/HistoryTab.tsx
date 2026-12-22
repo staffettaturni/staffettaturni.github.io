@@ -1,3 +1,5 @@
+import { FarmaciaWeek } from "@/components/FarmaciaViews";
+import { farmaciaSettings } from "@/lib/farmacia";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -66,7 +68,9 @@ export default function HistoryTab({ team }: { team: Team }) {
           </div>
         </div>
         {assignments.length === 0 ? <Empty>Nessun turno pubblicato in questo mese.</Empty> : (
-          <PlanGrid days={days} people={people} shiftTypes={merged.types} services={merged.services} assignments={assignments} showCoverage={!person} />
+          team.category === "farmacia"
+            ? <FarmaciaWeek days={days} people={people} assignments={assignments} types={merged.types} settings={farmaciaSettings(team.settings?.farmacia)} />
+            : <PlanGrid days={days} people={people} shiftTypes={merged.types} services={merged.services} assignments={assignments} showCoverage={!person} />
         )}
         <p className="mt-2 text-xs muted">Per ogni giorno si vede l'ultima versione pubblicata.</p>
 

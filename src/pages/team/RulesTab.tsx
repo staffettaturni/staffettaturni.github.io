@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { CATEGORY_LABEL, type Category, type Team, type TeamRules } from "@/types";
 import { saveTeamSettings } from "@/data/api";
+import { farmaciaSettings, type FarmaciaSettings } from "@/lib/farmacia";
 import { RULE_FIELDS, rulesFor } from "@/lib/rules";
 import { ErrorText, Field } from "@/components/ui";
 
@@ -10,7 +11,7 @@ const CAT_TEXT: Record<Category, string> = {
   hotel_ristoranti: "Servizi per ristorante (colazione, pranzo, cena), un giorno off a settimana, mezza giornata prima e dopo l'off, spezzati solo se servono.",
   ricevimento: "Turni di mattina, pomeriggio e notte, un giorno off a settimana, riposo tra un giorno e l'altro.",
   ristorazione: "Pranzo e cena, spezzati solo se servono e uguali per tutti, un giorno off a settimana.",
-  farmacia: "Mattina, pomeriggio, orario spezzato e guardia notturna, un giorno off a settimana. Le regole della farmacia (guardie, domeniche e festivi) si aggiungono con te.",
+  farmacia: "Orari liberi per ognuno, a una o due fasce, dalla prima all'ultima «x». Ore di contratto a settimana per persona, copertura minima, reperibilità a giro.",
   generico: "Turni liberi, un turno per persona al giorno, solo i conteggi.",
 };
 
@@ -21,8 +22,10 @@ export default function RulesTab({ team }: { team: Team }) {
   const fields = RULE_FIELDS[cat] ?? RULE_FIELDS.generico;
   const [r, setR] = useState<TeamRules>(rulesFor(team.category, team.settings?.rules));
   const [saved, setSaved] = useState(false);
+  const [f, setF] = useState<FarmaciaSettings>(farmaciaSettings(team.settings?.farmacia));
+  const farm = cat === "farmacia";
   const save = useMutation({
-    mutationFn: () => saveTeamSettings(team.id, { settings: { ...(team.settings ?? {}), rules: r } }),
+    mutationFn: () => saveTeamSettings(team.id, { settings: { ...(team.settings ?? {}), rules: r, ...(farm ? { farmacia: f } : {}) } }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["teams"] }); setSaved(true); },
   });
   const set = (v: Partial<TeamRules>) => { setR({ ...r, ...v }); setSaved(false); };
@@ -42,7 +45,28 @@ export default function RulesTab({ team }: { team: Team }) {
         <span className="block font-medium">{CATEGORY_LABEL[cat]}</span><span className="block text-xs muted">{CAT_TEXT[cat]}</span>
       </div>
 
-      <h2 className="h2 mb-2">Regole</h2>
+      {farm && (<>
+        <h2 className="h2 mb-2">Apertura e copertura</h2>
+        <p className="mb-2 text-sm muted">La farmacia è aperta dalla prima all'ultima «x» del foglio. Il piano segnala le mezz'ore in cui ci sono meno persone del minimo; nessuno in farmacia è sempre un errore.</p>
+        <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Field label="Apre"><input type="time" step={1800} className="input" value={f.open} onChange={(e) => { setF({ ...f, open: e.target.value }); setSaved(false); }} /></Field>
+          <Field label="Chiude"><input type="time" step={1800} className="input" value={f.close} onChange={(e) => { setF({ ...f, close: e.target.value }); setSaved(false); }} /></Field>
+          <Field label="Pausa pranzo dalle"><input type="time" step={1800} className="input" value={f.lunch_from} onChange={(e) => { setF({ ...f, lunch_from: e.target.value }); setSaved(false); }} /></Field>
+          <Field label="alle"><input type="time" step={1800} className="input" value={f.lunch_to} onChange={(e) => { setF({ ...f, lunch_to: e.target.value }); setSaved(false); }} /></Field>
+          <Field label="Persone minime" hint="di solito 2"><input type="number" min={1} max={10} className="input" value={f.min_people} onChange={(e) => { setF({ ...f, min_people: Number(e.target.value) }); setSaved(false); }} /></Field>
+          <Field label="Minime nella pausa pranzo"><input type="number" min={1} max={10} className="input" value={f.min_lunch} onChange={(e) => { setF({ ...f, min_lunch: Number(e.target.value) }); setSaved(false); }} /></Field>
+        </div>
+        <span className="label">Giorni di apertura</span>
+        <div className="mb-2 flex flex-wrap gap-1.5">
+          {["lun", "mar", "mer", "gio", "ven", "sab", "dom"].map((n, i) => (
+            <button key={n} type="button" className={clsx("pick", f.open_days.includes(i + 1) && "pick-on")}
+              onClick={() => { setF({ ...f, open_days: f.open_days.includes(i + 1) ? f.open_days.filter((x) => x !== i + 1) : [...f.open_days, i + 1].sort() }); setSaved(false); }}>{n}</button>
+          ))}
+        </div>
+        <p className="mb-6 text-xs muted">Domeniche e festivi: la farmacia apre solo nelle settimane di turno. Accendi «dom» nei piani di quelle settimane.</p>
+      </>)}
+
+      {fields.rules.length > 0 && <h2 className="h2 mb-2">Regole</h2>}
       <div className="list">
         {fields.rules.includes("copertura") && <Rule k="copertura" title="Tutti i servizi coperti" text="Ogni servizio aperto deve avere almeno le persone indicate nella scheda Servizi, più quelle in più chieste nelle esigenze." />}
         {fields.rules.includes("off_settimanale") && <Rule k="off_settimanale" title="Un giorno off a settimana" text="Si lavora 6 giorni su 7. Le ferie non contano come off." />}

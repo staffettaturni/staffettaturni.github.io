@@ -25,7 +25,7 @@ export const RULE_FIELDS: Record<string, { rules: ("copertura" | "off_settimanal
   hotel_ristoranti: { rules: ["copertura", "off_settimanale", "mezza_giornata", "spezzati"], params: ["cambio_mattina", "pausa_spezzato", "servizi_full", "servizi_part"] },
   ricevimento: { rules: ["copertura", "off_settimanale"], params: [] },
   ristorazione: { rules: ["copertura", "off_settimanale", "spezzati"], params: ["pausa_spezzato"] },
-  farmacia: { rules: ["copertura", "off_settimanale"], params: [] },
+  farmacia: { rules: [], params: [] },
   generico: { rules: ["copertura"], params: [] },
 };
 export function rulesFor(category: string | undefined, saved?: Partial<TeamRules>): TeamRules {

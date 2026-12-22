@@ -19,7 +19,7 @@ export interface TeamRules {
   riposo_ore: number;          // ore di riposo tra un giorno e il successivo (0 = non conta)
 }
 
-export interface TeamSettings { rules?: Partial<TeamRules> }
+export interface TeamSettings { rules?: Partial<TeamRules>; farmacia?: Partial<import("@/lib/farmacia").FarmaciaSettings> }
 
 export interface Team {
   id: string;
@@ -60,6 +60,7 @@ export interface Person {
   sort_order?: number;
   deleted_at?: string | null;
   contract?: "full" | "part" | null;
+  weekly_hours?: number | null;  // ore di contratto a settimana (farmacia)
   excluded_shift_types?: string[];
   availability?: Availability[];
 }
@@ -109,6 +110,10 @@ export interface Assignment {
   shift_type_id: string;
   service_id: string | null;
   note?: string | null;
+  start_time?: string | null;   // farmacia: orario libero del turno
+  end_time?: string | null;
+  start_time2?: string | null;
+  end_time2?: string | null;
   extra_turn?: boolean;        // terzo turno, messo a mano per un'esigenza di servizio
 }
 
@@ -120,7 +125,8 @@ export interface Snapshot {
   rules?: Partial<TeamRules>;
   note?: string | null;         // nota del planner a questa pubblicazione
   plan: { id: string; name: string; start_date: string; end_date: string; version: number };
-  people: Pick<Person, "id" | "first_name" | "last_name">[];
+  people: Pick<Person, "id" | "first_name" | "last_name" | "weekly_hours">[];
+  pharmacy?: Partial<import("@/lib/farmacia").FarmaciaSettings> | null;
   shift_types: ShiftType[];
   services: Service[];
   assignments: Assignment[];

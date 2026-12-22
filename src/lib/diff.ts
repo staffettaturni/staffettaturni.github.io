@@ -3,7 +3,7 @@ import type { Assignment } from "@/types";
 export const cellKey = (personId: string, day: string) => `${personId}|${day}`;
 
 function sig(a: Assignment): string {
-  return `${a.shift_type_id}|${a.service_id ?? ""}`;
+  return `${a.shift_type_id}|${a.service_id ?? ""}|${a.start_time ?? ""}-${a.end_time ?? ""}/${a.start_time2 ?? ""}-${a.end_time2 ?? ""}`;
 }
 
 /** Caselle cambiate tra due elenchi di assegnazioni (aggiunte, tolte, modificate). */

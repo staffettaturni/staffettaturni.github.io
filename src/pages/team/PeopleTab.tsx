@@ -20,6 +20,7 @@ export default function PeopleTab({ team }: { team: Team }) {
   const slots = useQuery({ queryKey: ["shiftTypes", team.id], queryFn: () => listShiftTypes(team.id) });
   const venues = useQuery({ queryKey: ["services", team.id], queryFn: () => listServices(team.id) });
   const hotel = team.category === "hotel_ristoranti";
+  const farm = team.category === "farmacia";
   const [newAv, setNewAv] = useState<Availability>({ weekday: 1, part: "mattina", until: null, note: "" });
   const [edit, setEdit] = useState<Partial<Person> | null>(null);
   const [del, setDel] = useState<Person | null>(null);
@@ -45,6 +46,7 @@ export default function PeopleTab({ team }: { team: Team }) {
                 <span className="block truncate font-medium">{personName(p)}</span>
                 <span className="block truncate text-xs muted">
                   {p.contract === "full" ? "Full time · " : p.contract === "part" ? "Part time · " : ""}
+                  {farm && p.weekly_hours != null && `${String(p.weekly_hours).replace(".", ",")} ore a settimana · `}
                   {(p.excluded_shift_types?.length ?? 0) > 0 && `non fa ${p.excluded_shift_types!.length} ${p.excluded_shift_types!.length === 1 ? "servizio" : "servizi"} · `}
                   {(p.availability?.length ?? 0) > 0 && `${p.availability!.map((a) => `${WEEKDAYS[a.weekday].slice(0, 3).toLowerCase()} ${a.part === "nessuna" ? "no" : a.part}`).join(", ")} · `}
                   {p.user_id === session?.user.id ? "Sei tu" : p.user_id ? "Ha l'app" : "Senza account"}
@@ -66,12 +68,17 @@ export default function PeopleTab({ team }: { team: Team }) {
         {edit && <>
           <Field label="Nome"><input className="input" value={edit.first_name ?? ""} onChange={(e) => setEdit({ ...edit, first_name: e.target.value })} autoFocus /></Field>
           <Field label="Cognome (facoltativo)"><input className="input" value={edit.last_name ?? ""} onChange={(e) => setEdit({ ...edit, last_name: e.target.value })} /></Field>
-          <span className="label">Contratto</span>
+          {farm && (
+            <Field label="Ore di contratto a settimana" hint="Il piano le confronta con le ore messe: in rosso se mancano o avanzano. 0 = non entra nella proposta.">
+              <input type="number" min={0} max={80} step={0.5} className="input w-32" value={edit.weekly_hours ?? ""} onChange={(e) => setEdit({ ...edit, weekly_hours: e.target.value === "" ? null : Number(e.target.value) })} />
+            </Field>
+          )}
+          {!farm && <><span className="label">Contratto</span>
           <div className="mb-3 flex gap-1.5">
             {([["full", "Full time"], ["part", "Part time"], [null, "Non indicato"]] as const).map(([v, l]) => (
               <button key={l} type="button" onClick={() => setEdit({ ...edit, contract: v })} className={clsx("pick", (edit.contract ?? null) === v && "pick-on")}>{l}</button>
             ))}
-          </div>
+          </div></>}
 
           {(slots.data ?? []).filter((t) => t.counts_as_work && t.start_time).length > 0 && (<>
             <span className="label">{hotel ? "Servizi che può fare" : "Turni che può fare"}</span>

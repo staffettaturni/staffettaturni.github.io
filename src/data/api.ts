@@ -168,7 +168,7 @@ export async function archiveTeam(id: string) {
 
 export async function listPeople(teamId: string): Promise<Person[]> {
   return check(
-    await supabase.from("people").select("id, team_id, first_name, last_name, contact, user_id, sort_order, deleted_at, contract, excluded_shift_types, availability")
+    await supabase.from("people").select("id, team_id, first_name, last_name, contact, user_id, sort_order, deleted_at, contract, excluded_shift_types, availability, weekly_hours")
       .eq("team_id", teamId).is("deleted_at", null).order("sort_order").order("first_name"),
   ) as Person[];
 }
@@ -178,6 +178,7 @@ export async function savePerson(p: Partial<Person> & { team_id: string; first_n
   if (p.contract !== undefined) row.contract = p.contract;
   if (p.excluded_shift_types !== undefined) row.excluded_shift_types = p.excluded_shift_types;
   if (p.availability !== undefined) row.availability = p.availability;
+  if (p.weekly_hours !== undefined) row.weekly_hours = p.weekly_hours;
   if (p.id) check(await supabase.from("people").update(row).eq("id", p.id));
   else check(await supabase.from("people").insert({ ...row, team_id: p.team_id }));
 }
@@ -256,7 +257,7 @@ export async function listAssignments(planId: string): Promise<Assignment[]> {
   const out: Assignment[] = [];
   for (let from = 0; ; from += 1000) {
     const page = check(
-      await supabase.from("assignments").select("id, person_id, day, shift_type_id, service_id, note, extra_turn")
+      await supabase.from("assignments").select("id, person_id, day, shift_type_id, service_id, note, extra_turn, start_time, end_time, start_time2, end_time2")
         .eq("plan_id", planId).is("deleted_at", null).order("day").range(from, from + 999),
     ) as Assignment[];
     out.push(...page);
@@ -301,6 +302,41 @@ export async function setCells(plan: Plan, cells: CellWrite[], current: Assignme
   for (let i = 0; i < toInsert.length; i += 500) {
     check(await supabase.from("assignments").insert(toInsert.slice(i, i + 500)));
   }
+}
+
+/** Farmacia: ogni casella diventa un turno a orario libero (uno o due blocchi), la reperibilità, il riposo o le ferie. */
+export interface FarmaciaWrite { person_id: string; day: string; blocks: [number, number][]; onCall: boolean; kind: "turno" | "off" | "ferie" | "" }
+export interface FarmaciaTypes { turno?: string; reperibile?: string; off?: string; ferie?: string }
+
+const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+export async function setFarmaciaCells(plan: Plan, cells: FarmaciaWrite[], current: Assignment[], ids: FarmaciaTypes) {
+  const byCell = new Map<string, Assignment[]>();
+  for (const a of current) byCell.set(`${a.person_id}|${a.day}`, [...(byCell.get(`${a.person_id}|${a.day}`) ?? []), a]);
+  const toRemove: string[] = [];
+  const toInsert: object[] = [];
+  const sigOld = (a: Assignment) => `${a.shift_type_id}|${(a.start_time ?? "").slice(0, 5)}|${(a.end_time ?? "").slice(0, 5)}|${(a.start_time2 ?? "").slice(0, 5)}|${(a.end_time2 ?? "").slice(0, 5)}`;
+  for (const c of cells) {
+    const want: { type: string; b: [number, number][] }[] = [];
+    if (c.blocks.length > 0 && ids.turno) want.push({ type: ids.turno, b: c.blocks.slice(0, 2) });
+    else if (c.kind === "ferie" && ids.ferie) want.push({ type: ids.ferie, b: [] });
+    else if (c.kind === "off" && ids.off) want.push({ type: ids.off, b: [] });
+    if (c.onCall && ids.reperibile) want.push({ type: ids.reperibile, b: [] });
+    const rows = want.map((w) => ({
+      plan_id: plan.id, team_id: plan.team_id, person_id: c.person_id, day: c.day, shift_type_id: w.type, service_id: null, extra_turn: false, note: null,
+      start_time: w.b[0] ? hhmm(w.b[0][0]) : null, end_time: w.b[0] ? hhmm(w.b[0][1]) : null,
+      start_time2: w.b[1] ? hhmm(w.b[1][0]) : null, end_time2: w.b[1] ? hhmm(w.b[1][1]) : null,
+    }));
+    const old = byCell.get(`${c.person_id}|${c.day}`) ?? [];
+    const a = old.map(sigOld).sort().join(",");
+    const b = rows.map((r) => `${r.shift_type_id}|${r.start_time ?? ""}|${r.end_time ?? ""}|${r.start_time2 ?? ""}|${r.end_time2 ?? ""}`).sort().join(",");
+    if (a === b) continue;
+    for (const o of old) if (o.id) toRemove.push(o.id);
+    toInsert.push(...rows);
+  }
+  const now = new Date().toISOString();
+  for (let i = 0; i < toRemove.length; i += 200) check(await supabase.from("assignments").update({ deleted_at: now }).in("id", toRemove.slice(i, i + 200)));
+  for (let i = 0; i < toInsert.length; i += 500) check(await supabase.from("assignments").insert(toInsert.slice(i, i + 500)));
 }
 
 // ---------- esigenze del piano ----------

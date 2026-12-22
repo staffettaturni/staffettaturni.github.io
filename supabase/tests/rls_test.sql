@@ -289,6 +289,40 @@ begin
   end;
 end $$;
 
+-- ---------- farmacia: orari liberi e ore di contratto ----------
+reset role;
+update public.profiles set max_teams = 5 where user_id = '00000000-0000-0000-0000-0000000000a1';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated","aal":"aal2"}';
+
+do $$
+declare t uuid; p uuid; per uuid; st uuid; rep uuid; v int; snap jsonb;
+begin
+  t := public.create_team_checked('Farmacia prova', 'farmacia');
+  insert into esito(test, ok) values ('preset farmacia: riposo, turno, reperibile, ferie', (select count(*) from public.shift_types where team_id = t) = 4);
+  insert into public.people(team_id, first_name, weekly_hours) values (t, 'Ornella', 40) returning id into per;
+  insert into esito(test, ok) values ('ore di contratto salvate', (select weekly_hours from public.people where id = per) = 40);
+  insert into public.plans(team_id, name, start_date, end_date) values (t, 'Settimana', '2027-02-01', '2027-02-07') returning id into p;
+  select id into st from public.shift_types where team_id = t and name = 'Turno';
+  select id into rep from public.shift_types where team_id = t and name = 'Reperibile';
+  insert into public.assignments(plan_id, team_id, person_id, day, shift_type_id, start_time, end_time, start_time2, end_time2)
+    values (p, t, per, '2027-02-01', st, '08:30', '13:00', '16:00', '20:00');
+  insert into public.assignments(plan_id, team_id, person_id, day, shift_type_id) values (p, t, per, '2027-02-01', rep);
+  insert into esito(test, ok) values ('turno spezzato e reperibilità nello stesso giorno', (select count(*) from public.assignments where plan_id = p) = 2);
+  begin
+    insert into public.assignments(plan_id, team_id, person_id, day, shift_type_id, start_time) values (p, t, per, '2027-02-02', st, '09:00');
+    insert into esito(test, ok) values ('inizio senza fine rifiutato', false);
+  exception when check_violation then insert into esito(test, ok) values ('inizio senza fine rifiutato', true);
+  end;
+  v := public.publish_plan(p);
+  select snapshot into snap from public.plan_versions where plan_id = p and version = v;
+  insert into esito(test, ok) values ('versione pubblicata con gli orari', exists (select 1 from jsonb_array_elements(snap->'assignments') a where a->>'start_time2' = '16:00:00' and a->>'end_time' = '13:00:00'));
+  insert into esito(test, ok) values ('versione pubblicata con le ore di contratto', (snap->'people'->0->>'weekly_hours')::numeric = 40);
+  insert into esito(test, ok) values ('versione pubblicata con le impostazioni della farmacia', snap ? 'pharmacy');
+end $$;
+
+reset role;
+
 -- ---------- cancellazione account del membro ----------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}';

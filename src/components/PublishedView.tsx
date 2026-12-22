@@ -10,6 +10,8 @@ import { ShiftChip, Tabs } from "./ui";
 import { download, slug } from "./download";
 import { SummaryTable } from "./SummaryTable";
 import { rulesFor, type Ctx } from "@/lib/rules";
+import { FarmaciaDay, FarmaciaSummary, FarmaciaWeek } from "./FarmaciaViews";
+import { dayInfoMap, farmaciaSettings, fmtHours, rangeLabel } from "@/lib/farmacia";
 
 type Mode = "persona" | "giorno" | "griglia";
 
@@ -29,6 +31,9 @@ export function PublishedView({ snap, previous, me }: { snap: Snapshot; previous
     days, slots: snap.shift_types, requests: [], rules: rulesFor(snap.category ?? "hotel_ristoranti", snap.rules),
     people: snap.people.map((p) => ({ ...p, team_id: snap.team.id })),
   }), [snap, days]);
+  const farm = snap.category === "farmacia";
+  const fset = useMemo(() => farmaciaSettings(snap.pharmacy), [snap]);
+  const finfo = useMemo(() => dayInfoMap(snap.assignments, snap.shift_types), [snap]);
   const mine = person ? snap.assignments.filter((a) => a.person_id === person) : [];
   const personObj = snap.people.find((p) => p.id === person);
 
@@ -65,7 +70,13 @@ export function PublishedView({ snap, previous, me }: { snap: Snapshot; previous
 
       {mode === "persona" && personObj && (
         <div>
-          {tot[personObj.id] && (
+          {farm && (
+            <p className="mb-3 text-sm muted tnum">
+              {fmtHours(days.reduce((n, d) => n + (finfo.get(`${personObj.id}|${d}`)?.hours ?? 0), 0))} ore nel periodo
+              {personObj.weekly_hours != null && ` · contratto ${fmtHours(personObj.weekly_hours)} ore a settimana`}
+            </p>
+          )}
+          {!farm && tot[personObj.id] && (
             <p className="mb-3 text-sm muted tnum">
               {formatHours(tot[personObj.id].hours)} ore · {tot[personObj.id].nights} notti nel periodo
             </p>
@@ -77,7 +88,15 @@ export function PublishedView({ snap, previous, me }: { snap: Snapshot; previous
               return (
                 <li key={d} className={`flex items-start gap-3 px-3 py-2 ${d === today ? "row-hl" : ""} ${changed?.has(`${personObj.id}|${d}`) ? "border-l-[3px] border-l-signal" : ""}`}>
                   <span className="w-24 shrink-0 pt-1 text-sm capitalize">{dayLong(d).split(" ").slice(0, 2).join(" ")}</span>
-                  {list.length > 0 ? (
+                  {farm ? (() => {
+                    const x = finfo.get(`${personObj.id}|${d}`);
+                    return x && (x.blocks.length > 0 || x.onCall || x.off || x.ferie) ? (
+                      <span className="min-w-0 flex-1 text-sm">
+                        {x.blocks.length > 0 ? <><span className="mono tnum">{rangeLabel(x.blocks)}</span> <span className="muted tnum">· {fmtHours(x.hours)} h</span></> : <span className="muted">{x.ferie ? "ferie" : x.off ? "riposo" : ""}</span>}
+                        {x.onCall && <span className="ml-2 rounded-sm bg-[#7b4b94] px-1 text-[10px] font-medium text-white">reperibile</span>}
+                      </span>
+                    ) : <span className="pt-1 text-sm muted">—</span>;
+                  })() : list.length > 0 ? (
                     <span className="min-w-0 flex-1 space-y-1">
                       {list.map(({ a, st }) => (
                         <span key={st!.id} className="flex items-center gap-3">
@@ -110,12 +129,16 @@ export function PublishedView({ snap, previous, me }: { snap: Snapshot; previous
             ))}
           </div>
           <h3 className="mb-2 text-sm font-medium capitalize">{dayLong(day)}</h3>
+          {farm ? <FarmaciaDay day={day} people={snap.people} assignments={snap.assignments} types={snap.shift_types} settings={fset} onPersonClick={(id) => { setPerson(id); setMode("persona"); }} /> :
           <DayView day={day} people={snap.people} shiftTypes={snap.shift_types} services={snap.services} assignments={snap.assignments}
-            onPersonClick={(id) => { setPerson(id); setMode("persona"); }} />
+            onPersonClick={(id) => { setPerson(id); setMode("persona"); }} />}
         </div>
       )}
 
-      {mode === "griglia" && (
+      {mode === "griglia" && farm && (
+        <FarmaciaWeek days={days} people={snap.people} assignments={snap.assignments} types={snap.shift_types} settings={fset} changed={changed} highlightPerson={person} />
+      )}
+      {mode === "griglia" && !farm && (
         <PlanGrid days={days} people={snap.people} shiftTypes={snap.shift_types} services={snap.services} assignments={snap.assignments}
           changed={changed} highlightPerson={person} onPersonClick={(id) => { setPerson(id); setMode("persona"); }} />
       )}
@@ -123,11 +146,15 @@ export function PublishedView({ snap, previous, me }: { snap: Snapshot; previous
       {changed && changed.size > 0 && (
         <p className="mt-3 text-xs muted"><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-signal align-middle" /> cambiato rispetto alla versione {snap.plan.version - 1}</p>
       )}
-      <Legend snap={snap} />
+      {!farm && <Legend snap={snap} />}
       <section className="mt-6">
         <h3 className="mb-2 text-sm font-medium">Resoconto di ognuno nel periodo</h3>
+        {farm ? (
+          <><FarmaciaSummary days={days} people={snap.people} assignments={snap.assignments} types={snap.shift_types} settings={fset} />
+          <p className="mt-2 text-xs muted">Le ore in più e in meno sono rispetto alle ore di contratto della settimana.</p></>
+        ) : (<>
         <SummaryTable ctx={summaryCtx} assignments={snap.assignments} />
-        <p className="mt-2 text-xs muted">Il weekend conta una volta se si lavora sabato o domenica. I festivi sono quelli nazionali. In grassetto chi ne ha di più.</p>
+        <p className="mt-2 text-xs muted">Il weekend conta una volta se si lavora sabato o domenica. I festivi sono quelli nazionali. In grassetto chi ne ha di più.</p></>)}
       </section>
     </div>
   );
