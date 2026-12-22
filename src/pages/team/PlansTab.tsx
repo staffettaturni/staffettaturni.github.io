@@ -58,11 +58,15 @@ export default function PlansTab({ team }: { team: Team }) {
             <button key={k} onClick={() => setKind(k)} className={`rounded px-2 py-1.5 text-sm capitalize ${kind === k ? "bg-ink text-paper" : ""}`}>{k}</button>
           ))}
         </div>
-        <Field label={kind === "libero" ? "Dal" : kind === "mese" ? "Un giorno del mese" : "Un giorno della settimana"}>
-          <input type="date" className="input" value={start} onChange={(e) => setStart(e.target.value)} />
-        </Field>
-        {kind === "libero" && <Field label="Al" hint="Al massimo tre mesi."><input type="date" className="input" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>}
-        <p className="mb-3 text-sm tnum">Periodo: {dayShort(range()[0])} - {dayShort(range()[1])}</p>
+        {kind === "libero" ? (<>
+          <Field label="Dal"><input type="date" className="input" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
+          <Field label="Al" hint="Al massimo tre mesi."><input type="date" className="input" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
+        </>) : (<>
+          <Field label="Data di inizio" hint={kind === "mese" ? "Scegli una data qualsiasi: il piano parte dal primo del mese." : "Scegli una data qualsiasi: il piano parte dal lunedì di quella settimana."}>
+            <input type="date" className="input" value={range()[0]} onChange={(e) => e.target.value && setStart(e.target.value)} />
+          </Field>
+          <Field label="Data di fine"><input type="date" className="input" value={range()[1]} readOnly tabIndex={-1} /></Field>
+        </>)}
         <Field label="Nome (facoltativo)"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={autoName()} /></Field>
         <ErrorText error={create.error} />
       </Sheet>

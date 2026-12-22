@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { ChevronLeft } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { listNotifications, markNotificationsRead } from "@/data/api";
@@ -9,6 +10,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("it-IT", { day: "nume
 
 export default function NotificationsPage() {
   const qc = useQueryClient();
+  const nav = useNavigate();
   const q = useQuery({ queryKey: ["notifications"], queryFn: listNotifications });
   const read = useMutation({ mutationFn: (ids?: string[]) => markNotificationsRead(ids), onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }) });
   const unread = (q.data ?? []).filter((n) => !n.read_at);
@@ -17,6 +19,7 @@ export default function NotificationsPage() {
   if (q.isLoading) return <Loading />;
   return (
     <div className="max-w-2xl">
+      <button type="button" onClick={() => nav(-1)} className="mb-2 inline-flex items-center gap-1 text-sm muted hover:text-ink"><ChevronLeft size={16} /> Indietro</button>
       <div className="mb-3 flex items-center justify-between gap-3">
         <h1 className="h1">Notifiche</h1>
         {unread.length > 0 && <button className="btn" onClick={() => read.mutate(undefined)}>Segna tutte come lette</button>}
