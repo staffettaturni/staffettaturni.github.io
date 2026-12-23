@@ -25,7 +25,7 @@ test("ogni modello del catalogo diventa un team completo", async () => {
       `select id, code sigla, name nome, color colore, to_char(start_time, 'HH24:MI') inizio, to_char(end_time, 'HH24:MI') fine, to_char(start_time2, 'HH24:MI') inizio2, to_char(end_time2, 'HH24:MI') fine2,
         counts_as_work lavoro, min_staff minimo, closed_weekdays chiusi from public.shift_types where team_id = $1 order by sort_order`, [id]);
     const sigle = new Map(tipi.map((x) => [x.id, x.sigla]));
-    if (m.categoria !== "farmacia") expect(tipi.filter((x) => x.sigla !== "RI").map(({ id: _, ...x }) => x)).toEqual(m.turni);
+    if (m.categoria !== "farmacia") expect(tipi.filter((x) => x.sigla !== "RI")).toEqual(m.turni.map((x) => ({ ...x, id: expect.any(String) })));
     else expect(tipi.map((x) => x.nome).sort()).toEqual(["Ferie", "Reperibile", "Riposo", "Turno"]);
     expect(t.settings.ciclo?.sequenza.map((x) => (x ? sigle.get(x) : null)) ?? null).toEqual(m.ciclo?.sequenza ?? null);
     if (m.ciclo) expect(t.settings.ciclo).toMatchObject({ passo: m.ciclo.passo, inizio: INIZIO_CICLI });
