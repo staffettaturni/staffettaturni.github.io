@@ -11,7 +11,7 @@ export function SummaryTable({ ctx, assignments }: { ctx: Ctx; assignments: Assi
   const worst = (k: "splits" | "weekends" | "holidays") => Math.max(...rows.map((x) => x[k]));
   const by = new Map(ctx.people.map((p) => [p.id, p]));
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto" role="region" aria-label="Tabella" tabIndex={0}>
       <table className="w-full text-sm tnum">
         <thead>
           <tr className="border-b border-line text-left text-xs muted">

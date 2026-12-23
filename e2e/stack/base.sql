@@ -1,5 +1,5 @@
 -- Quello che un progetto Supabase nuovo ha già prima delle migrazioni: ruoli, schemi e permessi di partenza.
--- Serve solo allo stack locale senza Docker (e2e/stack/locale.mjs); nella CI lo fa `supabase start`.
+-- Serve allo stack delle prove (e2e/stack/locale.mjs), sul computer e nella CI.
 create role anon nologin noinherit;
 create role authenticated nologin noinherit;
 create role service_role nologin noinherit bypassrls;

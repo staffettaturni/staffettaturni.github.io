@@ -1,0 +1,3 @@
+# Chiave pubblica di Supabase: sta per forza nel sito, i dati li protegge la RLS.
+24b0b666bb2f8e7ea44ba2c063c681c6fdabd362:.env.production:generic-api-key:3
+24b0b666bb2f8e7ea44ba2c063c681c6fdabd362:.env.development:generic-api-key:3

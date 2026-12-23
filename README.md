@@ -6,13 +6,13 @@ Staffetta è per chi organizza i turni di un team piccolo (5-30 persone) che lav
 
 - **Planner:** crea il team da un modello (7x24 a tre turni, pranzo e cena, negozio), aggiunge le persone, riempie il mese toccando le caselle o ripetendo un ciclo, vede quante persone ci sono in ogni turno, pubblica.
 - **Membri:** vedono i propri turni e il piano del team, e li aggiungono al calendario.
-- **Link di sola lettura:** chi non ha un account apre il piano da un link, sceglie il proprio nome e scarica i turni nel calendario.
+- **Si entra solo su invito:** nessun link pubblico ai turni; chi pianifica usa anche un codice dell'app Authenticator.
 - **I dati non si cancellano mai:** «elimina» archivia, le versioni pubblicate non si modificano, ogni modifica resta nel registro.
 
 ## Come è fatta
 
 - Sito statico (Vite, React, TypeScript, Tailwind) pubblicato su GitHub Pages.
-- Dati su Supabase (Postgres in UE, accesso con un codice via mail, regole di accesso con Row Level Security). Schema e regole sono in `supabase/migrations/`.
+- Dati su Supabase (Postgres in UE, accesso con password e, per chi pianifica, codice Authenticator; regole di accesso con Row Level Security). Schema e regole sono in `supabase/migrations/`.
 - I componenti non parlano con Supabase direttamente: passano da `src/data/api.ts`.
 
 ## Sviluppo
@@ -23,6 +23,10 @@ npm run dev        # sito in locale
 npm run lint && npm run typecheck && npm test && npm run build
 ```
 
-Le migrazioni si applicano con `scripts/migra.sh` (credenziali del database nell'ambiente, mai nel repo). I test delle regole di accesso sono in `supabase/tests/rls_test.sql`: girano in una transazione annullata.
+Le migrazioni si applicano con `scripts/migra.sh` (credenziali del database nell'ambiente, mai nel repo). I test delle regole di accesso sono in `supabase/tests/`: girano in una transazione annullata.
+
+## Prove e pubblicazione
+
+Le prove end-to-end (`e2e/LEGGIMI.md`) girano su uno stack locale con gli stessi programmi di Supabase, mai su dati veri. A ogni PR la CI controlla codice, prove unitarie, regole di accesso, prove end-to-end su computer e telefono, dipendenze, segreti e analisi di sicurezza. Da `main` il sito si pubblica solo se passa tutto e se il database ha già le migrazioni che servono; poi si verifica che in linea ci sia proprio quella versione.
 
 Documenti: `docs/BRIEF.md` (cosa deve fare), `docs/DECISIONI.md` (scelte), `docs/SUPABASE.md` (configurazione), `docs/PRIVACY.md` (bozza dell'informativa).

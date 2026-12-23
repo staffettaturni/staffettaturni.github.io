@@ -20,6 +20,7 @@ export default {
         sub: v("sub"),
         line: v("line"),
         signal: v("signal"),
+        onsignal: v("onsignal"),
         // neutri caldi al posto del grigio freddo
         zinc: {
           50: "#f7f4ee", 100: "#efeae1", 200: "#e2dbcf", 300: "#cfc6b7", 400: "#a89f90",

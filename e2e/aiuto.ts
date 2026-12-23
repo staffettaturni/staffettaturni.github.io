@@ -112,6 +112,13 @@ export const oggi = () => roma();
 export const LUN = "2031-03-03";
 
 // ---------- sito ----------
+/** Apre il sito già dentro: mette nel browser la sessione creata dall'API. Il modulo di accesso ha le sue prove in accesso.spec.ts. */
+export async function apri(page: Page, u: Utente, percorso = "/") {
+  const { data } = await u.api.auth.getSession();
+  await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem("prova-dentro")) { localStorage.setItem(k, v); sessionStorage.setItem("prova-dentro", "1"); } },
+    [`sb-${new URL(stack.url).hostname.split(".")[0]}-auth-token`, JSON.stringify(data.session)] as const);
+  await page.goto(`/#${percorso}`);
+}
 /** Entra dal modulo vero, codice compreso. */
 export async function entra(page: Page, u: Utente) {
   await page.goto("/#/accedi");

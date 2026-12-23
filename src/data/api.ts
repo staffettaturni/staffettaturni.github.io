@@ -7,16 +7,38 @@ export type { Session };
 
 
 
-function check<T>(res: { data: T; error: { message: string } | null }): T {
-  if (res.error) throw new Error(traduci(res.error.message));
+interface DbError { message: string; code?: string }
+
+function check<T>(res: { data: T; error: DbError | null }): T {
+  if (res.error) throw new Error(traduci(res.error));
   return res.data;
 }
 
-function traduci(msg: string): string {
+const OFFLINE = "Connessione assente o servizio non raggiungibile: riprova tra poco.";
+const isOffline = (msg: string) => /failed to fetch|networkerror|load failed|fetch failed|failed to send a request|network connection/i.test(msg);
+
+/** Messaggi per chi usa l'app: in italiano e senza nomi di tabelle. Quelli scritti da noi nel database (P0001) passano come sono. */
+function traduci({ message: msg, code }: DbError): string {
+  if (isOffline(msg)) return OFFLINE;
+  if (code === "P0001") return msg;
   if (/rate limit/i.test(msg)) return "Troppe richieste ravvicinate: riprova tra qualche minuto.";
-  if (/token has expired or is invalid|otp/i.test(msg)) return "Codice non valido o scaduto.";
-  if (/assignments_cella_unica/.test(msg)) return "Quella casella è già occupata: ricarica la pagina.";
-  return msg;
+  if (/plans_check/.test(msg)) return "La fine deve venire dopo l'inizio e il piano può durare al massimo tre mesi.";
+  if (/shift_types_periodo|plan_requests_check|member_requests_check/.test(msg)) return "Controlla le date: la fine deve venire dopo l'inizio.";
+  if (/value too long|_(name|note|code|contact)_check|dimensione/.test(msg)) return "Un testo è vuoto o troppo lungo.";
+  if (code === "23505") return "C'è già: ricarica la pagina per vederlo.";
+  if (code === "PGRST116" || code === "22P02") return "Non trovato: forse è stato tolto, oppure non hai più il permesso di vederlo.";
+  if (code === "42501") return "Non hai il permesso per questa operazione.";
+  if (code === "22007" || code === "22008") return "Data o orario non validi.";
+  if (code === "PGRST301" || code === "PGRST303") return "La sessione è scaduta: esci e rientra.";
+  return `Operazione non riuscita${code ? ` (codice ${code})` : ""}: riprova.`;
+}
+
+/** Messaggio d'errore di una Edge Function. */
+async function fnError(error: unknown, fallback: string): Promise<Error> {
+  const e = error as { message?: string; context?: Response };
+  if (isOffline(e.message ?? "")) return new Error(OFFLINE);
+  try { const j = await e.context?.json(); if (j?.error) return new Error(j.error); } catch { /* niente */ }
+  return new Error(fallback);
 }
 
 // ---------- accesso ----------
@@ -28,28 +50,34 @@ export interface Profile {
 }
 
 export const auth = {
+  /** true dopo «Esci»: chi entra dopo parte dall'inizio, non dalla pagina dov'era l'altro. */
+  left: false,
   async session(): Promise<Session | null> {
-    return (await supabase.auth.getSession()).data.session;
+    const { data, error } = await supabase.auth.getSession();
+    // sessione da rinnovare ma rete assente: non è un'uscita
+    if (error && error.name === "AuthRetryableFetchError") throw new Error(OFFLINE);
+    return data.session;
   },
-  onChange(cb: (s: Session | null) => void) {
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => cb(s));
+  /** Avvisa quando la sessione cambia. Fuori dal callback: chiamare Supabase lì dentro può bloccare la libreria. */
+  onChange(cb: () => void) {
+    const { data } = supabase.auth.onAuthStateChange(() => { setTimeout(cb, 0); });
     return () => data.subscription.unsubscribe();
   },
   async signIn(email: string, password: string) {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
-    if (error) throw new Error(/invalid login credentials/i.test(error.message) ? "Mail o password sbagliate." : /banned/i.test(error.message) ? "Il tuo accesso è stato disabilitato. Contatta l'amministratore per ulteriori spiegazioni." : traduci(error.message));
+    if (error) throw new Error(/invalid login credentials/i.test(error.message) ? "Mail o password sbagliate." : /banned/i.test(error.message) ? "Il tuo accesso è stato disabilitato. Contatta l'amministratore per ulteriori spiegazioni." : traduci(error));
   },
   async profile(): Promise<Profile | null> {
     return check(await supabase.rpc("my_profile")) as Profile | null;
   },
   async aal(): Promise<{ current: string | null; next: string | null }> {
     const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(traduci(error));
     return { current: data.currentLevel, next: data.nextLevel };
   },
   async factors() {
     const { data, error } = await supabase.auth.mfa.listFactors();
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(traduci(error));
     return data.totp;
   },
   async enrollTotp(): Promise<{ id: string; qr: string; secret: string }> {
@@ -57,23 +85,27 @@ export const auth = {
     const { data: all } = await supabase.auth.mfa.listFactors();
     for (const f of all?.all ?? []) if (f.status === "unverified") await supabase.auth.mfa.unenroll({ factorId: f.id });
     const { data, error } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: `Staffetta ${new Date().toISOString().slice(0, 10)}` });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(traduci(error));
     return { id: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
   },
   async verifyTotp(factorId: string, code: string) {
     const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
-    if (error) throw new Error(/invalid|expired/i.test(error.message) ? "Codice sbagliato o scaduto: usa quello che vedi adesso nell'app." : error.message);
+    if (error) throw new Error(/invalid|expired/i.test(error.message) ? "Codice sbagliato o scaduto: usa quello che vedi adesso nell'app." : traduci(error));
   },
   async changePassword(password: string) {
     const { error } = await supabase.auth.updateUser({ password });
-    if (error) throw new Error(/should be different/i.test(error.message) ? "La nuova password deve essere diversa da quella provvisoria." : /at least/i.test(error.message) ? "Almeno 12 caratteri." : error.message);
+    if (error) throw new Error(/should be different/i.test(error.message) ? "La nuova password deve essere diversa da quella provvisoria." : /at least/i.test(error.message) ? "Almeno 12 caratteri." : /weak|pwned|leaked/i.test(error.message) ? "Password troppo semplice o già comparsa in una violazione: scegline un'altra." : traduci(error));
     check(await supabase.rpc("password_changed"));
   },
   async signOut() {
-    await supabase.auth.signOut();
+    // solo questo dispositivo: uscire dal computer non deve far uscire anche il telefono
+    auth.left = true;
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) { auth.left = false; throw new Error(traduci(error)); }
   },
   async deleteAccount() {
     check(await supabase.rpc("delete_my_account"));
+    auth.left = true;
     await supabase.auth.signOut({ scope: "local" });
   },
 };
@@ -90,11 +122,7 @@ export interface AdminUser {
 
 export async function adminCall<T>(action: string, body: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabase.functions.invoke("admin-users", { body: { action, ...body } });
-  if (error) {
-    let msg = error.message;
-    try { const j = await (error as { context?: Response }).context?.json(); if (j?.error) msg = j.error; } catch { /* niente */ }
-    throw new Error(msg);
-  }
+  if (error) throw await fnError(error, "Operazione non riuscita: riprova.");
   return data as T;
 }
 
@@ -129,11 +157,7 @@ export async function listTeams(): Promise<Team[]> {
 
 export async function sendContact(email: string, message: string, website: string) {
   const { error } = await supabase.functions.invoke("contact", { body: { email, message, website } });
-  if (error) {
-    let msg = "Invio non riuscito, riprova.";
-    try { const j = await (error as { context?: Response }).context?.json(); if (j?.error) msg = j.error; } catch { /* niente */ }
-    throw new Error(msg);
-  }
+  if (error) throw await fnError(error, "Invio non riuscito, riprova.");
 }
 
 export interface ContactRequest { id: string; email: string; message: string; created_at: string; mailed_at: string | null; handled_at: string | null }
@@ -156,7 +180,7 @@ export async function renameTeam(id: string, name: string) {
   check(await supabase.from("teams").update({ name }).eq("id", id));
 }
 
-export async function saveTeamSettings(id: string, v: { category?: Team["category"]; settings?: Team["settings"] }) {
+export async function saveTeamSettings(id: string, v: { settings: Team["settings"] }) {
   check(await supabase.from("teams").update(v).eq("id", id));
 }
 
@@ -278,43 +302,28 @@ export async function listAssignments(planId: string): Promise<Assignment[]> {
   }
 }
 
+export interface CellShift { shift_type_id: string; service_id?: string | null; extra_turn?: boolean; note?: string | null; start_time?: string | null; end_time?: string | null; start_time2?: string | null; end_time2?: string | null }
 /**
- * Scrive un gruppo di caselle: per ognuna la vecchia assegnazione diventa
- * cancellata (logicamente) e la nuova viene inserita. shift_type_id null = svuota.
+ * Una casella (persona e giorno) diventa esattamente l'elenco di turni dato; elenco vuoto = svuota.
+ * Con `shifts` ogni turno porta con sé reparto, nota e orari (copia da un altro piano).
  */
-/** Una casella (persona e giorno) diventa esattamente l'elenco di turni dato; elenco vuoto = svuota. */
-export interface CellWrite { person_id: string; day: string; shift_type_ids: string[]; service_id?: string | null; third?: { shift_type_id: string; note: string } | null }
+export interface CellWrite { person_id: string; day: string; shift_type_ids: string[]; service_id?: string | null; third?: { shift_type_id: string; note: string } | null; shifts?: CellShift[] }
 
-export async function setCells(plan: Plan, cells: CellWrite[], current: Assignment[]) {
-  if (cells.length === 0) return;
-  const byCell = new Map<string, Assignment[]>();
-  for (const a of current) byCell.set(`${a.person_id}|${a.day}`, [...(byCell.get(`${a.person_id}|${a.day}`) ?? []), a]);
-  const toRemove: string[] = [];
-  const toInsert: object[] = [];
-  for (const c of cells) {
-    const old = byCell.get(`${c.person_id}|${c.day}`) ?? [];
-    const want = [...new Set(c.shift_type_ids)];
-    for (const a of old) {
-      const isThird = c.third?.shift_type_id === a.shift_type_id;
-      const keep = want.includes(a.shift_type_id) && (c.service_id === undefined || (a.service_id ?? null) === (c.service_id ?? null))
-        && (c.third === undefined || !!a.extra_turn === isThird);
-      if (!keep && a.id) toRemove.push(a.id);
-    }
-    for (const id of want) {
-      const isThird = c.third?.shift_type_id === id;
-      const exists = old.some((a) => a.shift_type_id === id && (c.service_id === undefined || (a.service_id ?? null) === (c.service_id ?? null))
-        && (c.third === undefined || !!a.extra_turn === isThird));
-      if (!exists) toInsert.push({ plan_id: plan.id, team_id: plan.team_id, person_id: c.person_id, day: c.day, shift_type_id: id, service_id: c.service_id ?? null,
-        extra_turn: isThird, note: isThird ? c.third!.note.slice(0, 200) : null });
-    }
-  }
-  const now = new Date().toISOString();
-  for (let i = 0; i < toRemove.length; i += 200) {
-    check(await supabase.from("assignments").update({ deleted_at: now }).in("id", toRemove.slice(i, i + 200)));
-  }
-  for (let i = 0; i < toInsert.length; i += 500) {
-    check(await supabase.from("assignments").insert(toInsert.slice(i, i + 500)));
-  }
+/** Il database scrive tutte le caselle insieme o nessuna: niente caselle a metà se cade la rete, niente doppioni se si tocca due volte. */
+async function writeCells(planId: string, cells: { person_id: string; day: string; shifts: CellShift[] }[]) {
+  if (cells.length > 0) check(await supabase.rpc("write_cells", { p_plan: planId, p_cells: cells }));
+}
+
+export async function setCells(plan: Plan, cells: CellWrite[]) {
+  await writeCells(plan.id, cells.map((c) => ({
+    person_id: c.person_id, day: c.day,
+    shifts: c.shifts ?? [...new Set(c.shift_type_ids)].map((id) => ({
+      shift_type_id: id,
+      ...(c.service_id !== undefined ? { service_id: c.service_id } : {}),
+      ...(c.third !== undefined ? { extra_turn: c.third?.shift_type_id === id } : {}),
+      ...(c.third?.shift_type_id === id ? { note: c.third.note.slice(0, 200) } : {}),
+    })),
+  })));
 }
 
 /** Farmacia: ogni casella diventa un turno a orario libero (uno o due blocchi), la reperibilità, il riposo o le ferie. */
@@ -323,33 +332,19 @@ export interface FarmaciaTypes { turno?: string; reperibile?: string; off?: stri
 
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
-export async function setFarmaciaCells(plan: Plan, cells: FarmaciaWrite[], current: Assignment[], ids: FarmaciaTypes) {
-  const byCell = new Map<string, Assignment[]>();
-  for (const a of current) byCell.set(`${a.person_id}|${a.day}`, [...(byCell.get(`${a.person_id}|${a.day}`) ?? []), a]);
-  const toRemove: string[] = [];
-  const toInsert: object[] = [];
-  const sigOld = (a: Assignment) => `${a.shift_type_id}|${(a.start_time ?? "").slice(0, 5)}|${(a.end_time ?? "").slice(0, 5)}|${(a.start_time2 ?? "").slice(0, 5)}|${(a.end_time2 ?? "").slice(0, 5)}`;
-  for (const c of cells) {
+export async function setFarmaciaCells(plan: Plan, cells: FarmaciaWrite[], ids: FarmaciaTypes) {
+  await writeCells(plan.id, cells.map((c) => {
     const want: { type: string; b: [number, number][] }[] = [];
     if (c.blocks.length > 0 && ids.turno) want.push({ type: ids.turno, b: c.blocks.slice(0, 2) });
     else if (c.kind === "ferie" && ids.ferie) want.push({ type: ids.ferie, b: [] });
     else if (c.kind === "off" && ids.off) want.push({ type: ids.off, b: [] });
     if (c.onCall && ids.reperibile) want.push({ type: ids.reperibile, b: [] });
-    const rows = want.map((w) => ({
-      plan_id: plan.id, team_id: plan.team_id, person_id: c.person_id, day: c.day, shift_type_id: w.type, service_id: null, extra_turn: false, note: null,
+    return { person_id: c.person_id, day: c.day, shifts: want.map((w) => ({
+      shift_type_id: w.type,
       start_time: w.b[0] ? hhmm(w.b[0][0]) : null, end_time: w.b[0] ? hhmm(w.b[0][1]) : null,
       start_time2: w.b[1] ? hhmm(w.b[1][0]) : null, end_time2: w.b[1] ? hhmm(w.b[1][1]) : null,
-    }));
-    const old = byCell.get(`${c.person_id}|${c.day}`) ?? [];
-    const a = old.map(sigOld).sort().join(",");
-    const b = rows.map((r) => `${r.shift_type_id}|${r.start_time ?? ""}|${r.end_time ?? ""}|${r.start_time2 ?? ""}|${r.end_time2 ?? ""}`).sort().join(",");
-    if (a === b) continue;
-    for (const o of old) if (o.id) toRemove.push(o.id);
-    toInsert.push(...rows);
-  }
-  const now = new Date().toISOString();
-  for (let i = 0; i < toRemove.length; i += 200) check(await supabase.from("assignments").update({ deleted_at: now }).in("id", toRemove.slice(i, i + 200)));
-  for (let i = 0; i < toInsert.length; i += 500) check(await supabase.from("assignments").insert(toInsert.slice(i, i + 500)));
+    })) };
+  }));
 }
 
 // ---------- esigenze del piano ----------
@@ -407,21 +402,36 @@ export async function cancelMemberRequest(id: string) {
 
 // ---------- versioni pubblicate ----------
 
-export async function listVersions(teamId: string, planId?: string): Promise<PlanVersion[]> {
-  let q = supabase.from("plan_versions").select("id, plan_id, team_id, version, snapshot, published_at").eq("team_id", teamId);
-  if (planId) q = q.eq("plan_id", planId);
-  return check(await q.order("version", { ascending: false })) as PlanVersion[];
+const VERSION = "id, plan_id, team_id, version, snapshot, published_at";
+
+/** Le ultime due versioni di un piano: quella in vigore e la precedente, per il confronto. */
+export async function lastVersions(planId: string): Promise<PlanVersion[]> {
+  return check(await supabase.from("plan_versions").select(VERSION).eq("plan_id", planId).order("version", { ascending: false }).limit(2)) as PlanVersion[];
 }
 
-/** Ultima versione di ogni piano nei team indicati. */
+export interface VersionInfo { id: string; plan_id: string; version: number; published_at: string; name: string; note: string | null }
+
+/** Tutte le pubblicazioni di un team, senza il contenuto (che pesa). */
+export async function listPublications(teamId: string): Promise<VersionInfo[]> {
+  return check(await supabase.from("plan_versions").select("id, plan_id, version, published_at, name:snapshot->plan->>name, note:snapshot->>note")
+    .eq("team_id", teamId).order("published_at", { ascending: false })) as VersionInfo[];
+}
+
+/** Storico: l'ultima versione di ogni piano, compresi quelli archiviati. */
+export async function historyVersions(teamId: string): Promise<{ log: VersionInfo[]; latest: PlanVersion[] }> {
+  const log = await listPublications(teamId);
+  const top = new Map<string, VersionInfo>();
+  for (const v of log) if ((top.get(v.plan_id)?.version ?? 0) < v.version) top.set(v.plan_id, v);
+  const ids = [...top.values()].map((v) => v.id);
+  const latest: PlanVersion[] = [];
+  for (let i = 0; i < ids.length; i += 50) latest.push(...check(await supabase.from("plan_versions").select(VERSION).in("id", ids.slice(i, i + 50))) as PlanVersion[]);
+  return { log, latest };
+}
+
+/** Ultima versione di ogni piano attivo (non archiviato) nei team indicati. */
 export async function latestVersions(teamIds: string[]): Promise<PlanVersion[]> {
   if (teamIds.length === 0) return [];
-  const rows = check(
-    await supabase.from("plan_versions").select("id, plan_id, team_id, version, snapshot, published_at")
-      .in("team_id", teamIds).order("version", { ascending: false }),
-  ) as PlanVersion[];
-  const seen = new Set<string>();
-  return rows.filter((r) => (seen.has(r.plan_id) ? false : (seen.add(r.plan_id), true)));
+  return check(await supabase.rpc("latest_versions", { p_teams: teamIds })) as PlanVersion[];
 }
 
 // ---------- accessi ----------

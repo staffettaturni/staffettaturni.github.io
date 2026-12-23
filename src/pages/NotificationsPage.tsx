@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,7 +15,9 @@ export default function NotificationsPage() {
   const read = useMutation({ mutationFn: (ids?: string[]) => markNotificationsRead(ids), onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }) });
   const unread = (q.data ?? []).filter((n) => !n.read_at);
   // le notifiche si segnano lette quando si chiude la pagina, così restano evidenziate mentre si leggono
-  useEffect(() => () => { if (unread.length > 0) markNotificationsRead().then(() => qc.invalidateQueries({ queryKey: ["notifications"] })); });
+  const some = useRef(false);
+  useEffect(() => { some.current = unread.length > 0; });
+  useEffect(() => () => { if (some.current) markNotificationsRead().then(() => qc.invalidateQueries({ queryKey: ["notifications"] })).catch(() => undefined); }, [qc]);
   if (q.isLoading) return <Loading />;
   return (
     <div className="max-w-2xl">
@@ -24,7 +26,7 @@ export default function NotificationsPage() {
         <h1 className="h1">Notifiche</h1>
         {unread.length > 0 && <button className="btn" onClick={() => read.mutate(undefined)}>Segna tutte come lette</button>}
       </div>
-      <ErrorText error={q.error} />
+      <ErrorText error={q.error ?? read.error} />
       {(q.data ?? []).length === 0 ? <Empty>Nessuna notifica. Qui arrivano le richieste del tuo team e gli aggiornamenti dei piani.</Empty> : (
         <ul className="list">
           {q.data!.map((n) => {

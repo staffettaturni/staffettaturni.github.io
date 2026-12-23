@@ -11,7 +11,7 @@ export function NotificationBell() {
     <Link to="/notifiche" className="relative flex h-9 w-9 items-center justify-center rounded-md text-sub hover:text-ink" aria-label={unread ? `Notifiche, ${unread} da leggere` : "Notifiche"}>
       <Bell size={20} />
       {unread > 0 && (
-        <span className="absolute right-0 top-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-signal px-1 text-[11px] font-semibold leading-none text-white tnum">
+        <span className="absolute right-0 top-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-signal px-1 text-[11px] font-semibold leading-none text-onsignal tnum">
           {unread > 9 ? "9+" : unread}
         </span>
       )}

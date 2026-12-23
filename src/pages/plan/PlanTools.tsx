@@ -4,7 +4,7 @@ import clsx from "clsx";
 import type { Assignment, MemberRequest, Person, Plan, PlanRequest, RequestKind, Service, ShiftType } from "@/types";
 import { removeRequest, revokeMemberRequest, saveRequest, saveShiftType, type CellWrite } from "@/data/api";
 import { check, propose, weeksOf, type Ctx, type Issue } from "@/lib/rules";
-import { dayLong, dayShort } from "@/lib/dates";
+import { dayLong, dayShort, validRange } from "@/lib/dates";
 import { timeLabel } from "@/lib/shifts";
 import { personName } from "@/lib/people";
 import { Empty, ErrorText, Field, Sheet, ShiftChip, Tabs } from "@/components/ui";
@@ -52,7 +52,7 @@ export function RequestsSheet({ open, onClose, plan, people, slots, venues, requ
   });
   const addEvent = useMutation({
     mutationFn: () => saveShiftType({
-      team_id: plan.team_id, name: ev.name.trim(), code: "EV", color: "#b5179e", counts_as_work: true,
+      team_id: plan.team_id, name: ev.name.trim(), code: "EV", color: "#7b4b94", counts_as_work: true,
       start_time: ev.start, end_time: ev.end, start_time2: null, end_time2: null,
       service_id: ev.venue || null, min_staff: ev.staff, active_from: ev.day, active_to: ev.day, sort_order: 90,
     }),
@@ -63,6 +63,8 @@ export function RequestsSheet({ open, onClose, plan, people, slots, venues, requ
   const mine = requests.filter((r) => r.kind !== "di_turno" && (tab === "team" ? !!r.person_id : !r.person_id));
   const events = slots.filter((s) => s.active_from && s.active_from === s.active_to && s.active_from >= plan.start_date && s.active_from <= plan.end_date);
   const work = slots.filter((s) => s.counts_as_work && s.start_time);
+  const okDates = validRange(f.day, f.day_to || f.day, plan.start_date, plan.end_date);
+  const okEvent = !!ev.name.trim() && validRange(ev.day, ev.day, plan.start_date, plan.end_date) && !!ev.start && !!ev.end;
   const dateRow = (
     <div className="grid grid-cols-2 gap-3">
       <Field label="Dal"><input type="date" className="input" min={plan.start_date} max={plan.end_date} value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} /></Field>
@@ -105,8 +107,8 @@ export function RequestsSheet({ open, onClose, plan, people, slots, venues, requ
             </Field>
           </div>
           {dateRow}
-          <Field label="Nota (facoltativa)"><input className="input" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="es. visita medica" /></Field>
-          <button className="btn btn-primary w-full" disabled={!f.person_id || save.isPending}
+          <Field label="Nota (facoltativa)"><input className="input" maxLength={200} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="es. visita medica" /></Field>
+          <button className="btn btn-primary w-full" disabled={!f.person_id || !okDates || save.isPending}
             onClick={() => save.mutate({ kind: f.kind, person_id: f.person_id, shift_type_id: null, day: f.day, day_to: f.day_to || null, extra: null, note: f.note || null })}>Aggiungi</button>
         </>
       ) : (
@@ -127,14 +129,14 @@ export function RequestsSheet({ open, onClose, plan, people, slots, venues, requ
           {dateRow}
           <div className="grid grid-cols-[1fr_2fr] gap-3">
             {f.kind !== "chiuso" && <Field label="Quante in più"><input type="number" min={1} max={50} className="input" value={f.extra} onChange={(e) => setF({ ...f, extra: Number(e.target.value) })} /></Field>}
-            <Field label="Nota (facoltativa)"><input className="input" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="es. matrimonio in terrazza" /></Field>
+            <Field label="Nota (facoltativa)"><input className="input" maxLength={200} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="es. matrimonio in terrazza" /></Field>
           </div>
-          <button className="btn btn-primary w-full" disabled={!f.shift_type_id || save.isPending}
+          <button className="btn btn-primary w-full" disabled={!f.shift_type_id || !okDates || save.isPending}
             onClick={() => save.mutate({ kind: f.kind === "chiuso" ? "chiuso" : "extra", person_id: null, shift_type_id: f.shift_type_id, day: f.day, day_to: f.day_to || null, extra: f.kind === "chiuso" ? null : f.extra, note: f.note || null })}>Aggiungi</button>
 
           <h3 className="h2 mb-2 mt-6">Evento con orari suoi</h3>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <Field label="Nome"><input className="input" value={ev.name} onChange={(e) => setEv({ ...ev, name: e.target.value })} placeholder="es. Cena di gala" /></Field>
+            <Field label="Nome"><input className="input" maxLength={40} value={ev.name} onChange={(e) => setEv({ ...ev, name: e.target.value })} placeholder="es. Cena di gala" /></Field>
             <Field label="Giorno"><input type="date" className="input" min={plan.start_date} max={plan.end_date} value={ev.day} onChange={(e) => setEv({ ...ev, day: e.target.value })} /></Field>
             <Field label="Persone"><input type="number" min={1} max={50} className="input" value={ev.staff} onChange={(e) => setEv({ ...ev, staff: Number(e.target.value) })} /></Field>
             <Field label="Dalle"><input type="time" className="input" value={ev.start} onChange={(e) => setEv({ ...ev, start: e.target.value })} /></Field>
@@ -147,7 +149,7 @@ export function RequestsSheet({ open, onClose, plan, people, slots, venues, requ
               </Field>
             )}
           </div>
-          <button className="btn w-full" disabled={!ev.name.trim() || addEvent.isPending} onClick={() => addEvent.mutate()}>Aggiungi l'evento</button>
+          <button className="btn w-full" disabled={!okEvent || addEvent.isPending} onClick={() => addEvent.mutate()}>Aggiungi l'evento</button>
           {events.length > 0 && (
             <ul className="list mt-3">
               {events.map((s) => <li key={s.id} className="px-3 py-2 text-sm">{s.name} · {dayShort(s.active_from!)} · {timeLabel(s)} · {s.min_staff ?? 0} persone</li>)}

@@ -54,7 +54,7 @@ export function PlanGrid({ days, people, shiftTypes, services, assignments, onCe
   );
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-line">
+    <div className="overflow-x-auto rounded-lg border border-line" role="region" aria-label="Turni" tabIndex={0}>
       <table className="w-max min-w-full border-separate border-spacing-0 text-sm">
         <thead>
           <tr>
@@ -95,8 +95,8 @@ export function PlanGrid({ days, people, shiftTypes, services, assignments, onCe
                     changed?.has(k) && "cell-changed")}>
                     {onCellClick ? (
                       <button className="flex h-full w-full items-center justify-center hover:bg-ink/[0.05]"
-                        onClick={() => onCellClick(p.id, d)} aria-label={`${personName(p)}, ${dayLong(d)}: ${st ? sts.map((x) => x.name).join(" e ") : "vuoto"}`}>
-                        {content}
+                        onClick={() => onCellClick(p.id, d)} aria-label={`${personName(p)}, ${dayLong(d)}: ${st ? sts.map((x) => x.name).join(" e ") : "vuoto"}${list.some((a) => a.extra_turn) ? ", con terzo turno" : ""}`}>
+                        <span aria-hidden="true" className="contents">{content}</span>
                       </button>
                     ) : content}
                   </td>

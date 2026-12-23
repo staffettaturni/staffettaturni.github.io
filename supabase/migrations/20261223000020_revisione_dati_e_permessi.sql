@@ -238,7 +238,7 @@ begin
     insert into public.shift_types(team_id, name, code, color, start_time, end_time, start_time2, end_time2, counts_as_work, sort_order, min_staff) values
       (t, 'Pranzo', 'PR', '#d9a21b', '11:00', '15:30', null, null, true, 2, 1),
       (t, 'Cena', 'C', '#3d5a98', '18:30', '23:30', null, null, true, 3, 1),
-      (t, 'Spezzato', 'S', '#c8553d', '11:00', '15:00', '19:00', '23:00', true, 4, null),
+      (t, 'Spezzato', 'S', '#c04e37', '11:00', '15:00', '19:00', '23:00', true, 4, null),
       (t, 'Ferie', 'F', '#6a994e', null, null, null, null, false, 5, null);
     insert into public.services(team_id, name, sort_order) values (t, 'Sala', 1), (t, 'Cucina', 2);
   elsif cat = 'farmacia' then

@@ -35,7 +35,7 @@ export default function PeopleTab({ team }: { team: Team }) {
   return (
     <div>
       <div className="mb-3 flex items-center justify-between">
-        <p className="text-sm muted">{list.length} persone</p>
+        <p className="text-sm muted">{list.length} {list.length === 1 ? "persona" : "persone"}</p>
         <button className="btn btn-primary" onClick={() => setEdit({ first_name: "", sort_order: list.length, contract: hotel ? "full" : null, excluded_shift_types: [], availability: [] })}>Aggiungi</button>
       </div>
       <ErrorText error={people.error ?? me.error} />
@@ -68,8 +68,8 @@ export default function PeopleTab({ team }: { team: Team }) {
           <button className="btn btn-primary" disabled={!edit?.first_name?.trim() || save.isPending} onClick={() => save.mutate()}>Salva</button>
         </>}>
         {edit && <>
-          <Field label="Nome"><input className="input" value={edit.first_name ?? ""} onChange={(e) => setEdit({ ...edit, first_name: e.target.value })} autoFocus /></Field>
-          <Field label="Cognome (facoltativo)"><input className="input" value={edit.last_name ?? ""} onChange={(e) => setEdit({ ...edit, last_name: e.target.value })} /></Field>
+          <Field label="Nome"><input className="input" maxLength={60} value={edit.first_name ?? ""} onChange={(e) => setEdit({ ...edit, first_name: e.target.value })} autoFocus /></Field>
+          <Field label="Cognome (facoltativo)"><input className="input" maxLength={60} value={edit.last_name ?? ""} onChange={(e) => setEdit({ ...edit, last_name: e.target.value })} /></Field>
           {farm && (
             <Field label="Ore di contratto a settimana" hint="Il piano le confronta con le ore messe: in rosso se mancano o avanzano. 0 = non entra nella proposta.">
               <input type="number" min={0} max={80} step={0.5} className="input w-32" value={edit.weekly_hours ?? ""} onChange={(e) => setEdit({ ...edit, weekly_hours: e.target.value === "" ? null : Number(e.target.value) })} />
@@ -118,20 +118,20 @@ export default function PeopleTab({ team }: { team: Team }) {
             </ul>
           )}
           <div className="mb-3 grid grid-cols-2 gap-2 rounded-md border border-dashed border-line p-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
-            <select className="input" value={newAv.weekday} onChange={(e) => setNewAv({ ...newAv, weekday: Number(e.target.value) })}>
+            <select aria-label="Giorno della settimana" className="input" value={newAv.weekday} onChange={(e) => setNewAv({ ...newAv, weekday: Number(e.target.value) })}>
               {WEEKDAYS.slice(1).map((w, i) => <option key={w} value={i + 1}>{w}</option>)}
             </select>
-            <select className="input" value={newAv.part} onChange={(e) => setNewAv({ ...newAv, part: e.target.value as Availability["part"] })}>
+            <select aria-label="Quando lavora" className="input" value={newAv.part} onChange={(e) => setNewAv({ ...newAv, part: e.target.value as Availability["part"] })}>
               {PARTS.map((x) => <option key={x.v} value={x.v}>{x.label}</option>)}
             </select>
-            <input className="input" placeholder="Motivo (facoltativo)" value={newAv.note ?? ""} onChange={(e) => setNewAv({ ...newAv, note: e.target.value })} />
+            <input aria-label="Motivo" maxLength={80} className="input" placeholder="Motivo (facoltativo)" value={newAv.note ?? ""} onChange={(e) => setNewAv({ ...newAv, note: e.target.value })} />
             <button type="button" className="btn" onClick={() => setEdit({ ...edit, availability: [...(edit.availability ?? []), { ...newAv, note: newAv.note || null }] })}>Aggiungi</button>
             <label className="col-span-2 flex items-center gap-2 text-xs muted sm:col-span-4">
               Fino al (facoltativo) <input type="date" className="input h-8 w-auto" value={newAv.until ?? ""} onChange={(e) => setNewAv({ ...newAv, until: e.target.value || null })} />
             </label>
           </div>
 
-          <Field label="Contatto (facoltativo)" hint="Mail o telefono: lo vedono solo i planner."><input className="input" value={edit.contact ?? ""} onChange={(e) => setEdit({ ...edit, contact: e.target.value })} /></Field>
+          <Field label="Contatto (facoltativo)" hint="Mail o telefono: lo vedono solo i planner."><input className="input" maxLength={200} value={edit.contact ?? ""} onChange={(e) => setEdit({ ...edit, contact: e.target.value })} /></Field>
           <Field label="Posizione nell'elenco"><input type="number" className="input" value={edit.sort_order ?? 0} onChange={(e) => setEdit({ ...edit, sort_order: Number(e.target.value) })} /></Field>
           <ErrorText error={save.error} />
         </>}

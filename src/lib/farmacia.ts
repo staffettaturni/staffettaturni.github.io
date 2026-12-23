@@ -299,7 +299,8 @@ export function proposeFarmacia(c: FCtx, fixed: Assignment[], types: ShiftType[]
     cap[di] = Array.from({ length: nSlots }, (__, i) => (openDay[di] && o + i * 30 >= ls && o + i * 30 < toMin(s.lunch_to) ? s.max_lunch : 99));
   });
   const P = c.people.length, D = c.days.length;
-  const locked = (pi: number, di: number) => finfo.has(`${c.people[pi].id}|${c.days[di]}`);
+  // bloccata solo se c'è già un orario, un riposo o le ferie: chi è soltanto reperibile il turno lo riceve
+  const locked = (pi: number, di: number) => { const x = finfo.get(`${c.people[pi].id}|${c.days[di]}`); return !!x && (x.blocks.length > 0 || x.off || x.ferie); };
   const allow: number[][][] = []; // [pi][di] -> indici dei pattern ammessi (-1 = niente)
   for (let pi = 0; pi < P; pi++) {
     allow[pi] = [];

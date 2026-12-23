@@ -121,7 +121,7 @@ function NewRequest({ team, onDone }: { team: Team; onDone: () => void }) {
       <Field label="Nota (facoltativa)"><input className="input" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="per esempio: visita medica" /></Field>
       <ErrorText error={send.error} />
       <div className="mt-3 flex items-center gap-3">
-        <button className="btn btn-primary" disabled={send.isPending || !day} onClick={() => send.mutate()}>Invia la richiesta</button>
+        <button className="btn btn-primary" disabled={send.isPending || !day || day < todayRome() || (!!to && to < day)} onClick={() => send.mutate()}>Invia la richiesta</button>
         {ok && <span className="text-sm muted">Inviata: il planner riceve una notifica.</span>}
       </div>
     </div>

@@ -94,3 +94,12 @@ La proposta mette al primo posto la vita delle persone, ma sempre dopo la copert
 - Nel piano restano in vista Esigenze e richieste, Proponi, stato delle regole, Pubblica; il resto (seleziona più caselle, ciclo, copia da un altro piano, totali, nome, archivia, copia indirizzo) è in «Strumenti».
 - Link condivisi tolti dal sito (pagina `/s/:token`, creazione e disattivazione): dopo il VAPT funzionavano solo per chi ha già l'accesso, quindi erano un indirizzo come un altro. Restano nel database le funzioni e la tabella, protette: si possono eliminare in una pulizia futura.
 - Ristorazione: un turno al giorno per persona, continuato (un blocco) o spezzato (due blocchi nello stesso turno); il minimo di persone è per turno (alternativa «per fascia oraria» rimandata).
+
+## D-27 · Revisione, prove end-to-end e pubblicazione controllata (23/12/2026)
+- Le caselle si scrivono con `write_cells`, tutte o nessuna: prima una connessione persa a metà poteva lasciare la casella vuota o doppia (migrazione 0020).
+- Un team resta sempre con almeno un planner; il titolare e l'ultimo amministratore non possono cancellarsi l'account. Il tipo di calendario di un team non si cambia dopo la creazione.
+- Un planner reimposta la password solo degli account che ha creato lui o un planner dello stesso team.
+- `.env.development` tolto: puntava al database vero. In sviluppo il sito usa lo stack locale.
+- Rosso e grigio appena più scuri, e testo scuro sul rosso nel tema scuro, per arrivare al contrasto WCAG AA.
+- La CI usa gli stessi programmi di Supabase a versione fissa, senza Docker. Le action sono fissate al commit. Si pubblica solo se passa tutto.
+- Resta da decidere: «Aggiungi un account esistente» aggiunge al team senza chiedere il consenso alla persona, e fa capire se una mail ha un account.

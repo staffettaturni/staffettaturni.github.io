@@ -91,7 +91,7 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-line px-4 py-6 text-center text-xs muted">Staffetta · i turni che passano di mano in mano</footer>
+      <footer className="border-t border-line px-4 py-6 text-center text-xs muted">Staffetta · i turni che passano di mano in mano · <a className="underline" href="./privacy.html">Informativa sulla privacy</a></footer>
     </div>
   );
 }

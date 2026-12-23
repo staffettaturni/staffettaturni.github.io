@@ -23,7 +23,7 @@ export function SinglesSheet({ open, onClose, plan, singles, people, assignments
         await saveRequest(plan, { kind: "extra", person_id: null, shift_type_id: slot, day: s.day, day_to: null, extra: 1, note: `rinforzo: ${name.get(s.person_id)}` });
       }
       const current = assignments.filter((a) => a.person_id === s.person_id && a.day === s.day);
-      await setCells(plan, [{ person_id: s.person_id, day: s.day, shift_type_ids: [...current.map((a) => a.shift_type_id), slot] }], assignments);
+      await setCells(plan, [{ person_id: s.person_id, day: s.day, shift_type_ids: [...current.map((a) => a.shift_type_id), slot] }]);
     },
     onSettled: async () => { await onSaved(); setBusy(""); },
   });

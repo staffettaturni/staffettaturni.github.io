@@ -1,16 +1,21 @@
 # Prove end-to-end
 
-Girano su uno stack Supabase locale, mai su dati veri.
+Girano su uno stack locale (Postgres 17, Supabase Auth, PostgREST, Deno per le Edge Function), mai su dati veri. Le stesse prove girano nella CI a ogni PR e prima di ogni pubblicazione.
 
-1. Stack senza Docker: `STACK_BIN=<cartella con auth, migrations, postgrest, deno> PG_BIN=<bin di Postgres> node e2e/stack/locale.mjs`
-2. `npx playwright test --project=dati` (database, permessi, Edge Function)
+```bash
+e2e/stack/scarica.sh ~/staffetta-bin                       # una volta: programmi a versione fissa, impronta controllata
+STACK_BIN=~/staffetta-bin PG_BIN=/usr/lib/postgresql/17/bin npm run stack   # resta acceso, migrazioni da zero
+npm run test:sql                                           # regole di accesso
+npm run build:e2e && npx playwright test                   # tutto; oppure --project=dati|computer|telefono, -g "farmacia"
+```
 
-## Stato al 23/12/2026 (ramo `revisione-e2e`, lavoro in corso)
+- `api/`: database, permessi e Edge Function, chiamati direttamente come farebbe chi vuole aggirare il sito.
+- `sito/`: ogni funzione usata dal browser. Quelle con `@telefono` nel titolo girano anche su uno schermo da telefono.
+- `sito/qualita.spec.ts`: accessibilità WCAG AA nei due temi, nessun errore in console, funzionamento senza rete.
+- `aiuto.ts`: crea utenti, team, piani e turni. Ogni prova si crea i suoi: possono girare insieme e in qualunque ordine.
 
-Fatto: stack locale, `e2e/api`, migrazione 0020, correzioni a `admin-users` e `contact`.
-
-Da fare:
-- sito: usare le RPC nuove `write_cells` (al posto di `setCells`/`setFarmaciaCells`) e `latest_versions`; errore di rete che fa uscire; cache da svuotare al cambio utente; data svuotata che fa cadere la pagina; ErrorBoundary; Esc e focus nelle finestre; notifiche segnate lette a ogni render; `?tab=` da planner mostrato ai membri; messaggi in inglese; testi superati sui link; service worker; `.env.development` sul database di produzione
-- script `build:e2e` e prove del sito in `e2e/sito` (la cartella è vuota)
-- CI: prove, test SQL da zero, controllo Deno, gitleaks, Dependabot, pubblicazione solo se tutto passa
-- produzione: prima la migrazione 0020, poi le funzioni, poi il sito
+Regole:
+- una funzione nuova o un difetto corretto arrivano insieme alla loro prova;
+- dopo una modifica al sito serve di nuovo `npm run build:e2e`;
+- nessun nome o indirizzo vero: il repo è pubblico;
+- ordine di rilascio: migrazione, poi Edge Function, poi unione su `main`. Se la migrazione manca la CI non pubblica.

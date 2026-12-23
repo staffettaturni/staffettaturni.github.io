@@ -46,13 +46,13 @@ export default function MembersTab({ team }: { team: Team }) {
 
   return (
     <div className="space-y-8">
-      <ErrorText error={members.error ?? setRoleM.error ?? reset.error} />
+      <ErrorText error={members.error ?? setRoleM.error ?? remove.error ?? reset.error} />
 
       <section>
         <div className="mb-2 flex items-center justify-between">
           <div><h2 className="h2">Accessi al team</h2>
           <p className="text-sm muted">Chi ha un accesso vede i piani pubblicati e può fare richieste; chi è planner può anche pianificare. Chi non ce l'ha compare nei piani ma non vede niente.</p></div>
-          <button className="btn" onClick={() => setAddOpen(true)}>Aggiungi un account esistente</button>
+          <button className="btn" onClick={() => { addExisting.reset(); setAddOpen(true); }}>Aggiungi un account esistente</button>
         </div>
         <ul className="list">
           {(members.data ?? []).map((m) => {
@@ -64,7 +64,7 @@ export default function MembersTab({ team }: { team: Team }) {
                   <span className="block truncate text-[15px]">{me ? "Tu" : p?.display_name ?? "Account"} {p && <span className="mono text-sm muted">{p.email}</span>}</span>
                   {m.person_id && <span className="block truncate text-xs muted">nei piani come {names.get(m.person_id) ?? "persona tolta"}</span>}
                 </span>
-                <select className="input h-9 w-auto text-sm" value={m.role} disabled={me} onChange={(e) => setRoleM.mutate({ id: m.id, r: e.target.value })}>
+                <select aria-label={`Ruolo di ${p?.display_name ?? "questo account"}`} className="input h-9 w-auto text-sm" value={m.role} disabled={me} onChange={(e) => setRoleM.mutate({ id: m.id, r: e.target.value })}>
                   <option value="member">Membro</option>
                   <option value="planner">Planner</option>
                 </select>
@@ -84,7 +84,7 @@ export default function MembersTab({ team }: { team: Team }) {
             {withoutAccount.map((p) => (
               <li key={p.id} className="flex items-center gap-3 px-3 py-2.5">
                 <span className="min-w-0 flex-1 truncate text-[15px]">{personName(p)}</span>
-                <button className="btn h-9 text-sm" onClick={() => { setCreds(null); setEmail(""); setNewFor(p.id); }}>Crea accesso</button>
+                <button className="btn h-9 text-sm" onClick={() => { setCreds(null); setEmail(""); createMember.reset(); setNewFor(p.id); }}>Crea accesso</button>
               </li>
             ))}
           </ul>
@@ -130,7 +130,7 @@ export default function MembersTab({ team }: { team: Team }) {
       <Confirm open={!!resetFor} onClose={() => setResetFor(null)} title="Reimpostare la password?" confirmLabel="Reimposta"
         text="Viene generata una password provvisoria da consegnare." onConfirm={() => { if (resetFor) reset.mutate(resetFor); setResetFor(null); }} />
       <Confirm open={!!drop} onClose={() => setDrop(null)} title="Togliere dal team?" confirmLabel="Togli" danger
-        text="Non vedrà più i piani del team. L'account e i turni restano." onConfirm={() => drop && remove.mutate(drop)} />
+        text="Non vedrà più i piani del team. L'account e i turni restano." onConfirm={() => { if (drop) remove.mutate(drop); setDrop(null); }} />
     </div>
   );
 }

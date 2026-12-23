@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import type { Team } from "@/types";
 import { createPlan, listPlans } from "@/data/api";
-import { addDays, dayShort, monthName, monthRange, parseDay, todayRome, weekRange } from "@/lib/dates";
+import { addDays, daysBetween, dayShort, monthName, monthRange, parseDay, todayRome, validRange, weekRange } from "@/lib/dates";
 import { Empty, ErrorText, Field, Loading, Sheet } from "@/components/ui";
 import PublishedTab from "./PublishedTab";
 
@@ -20,6 +20,7 @@ export default function PlansTab({ team }: { team: Team }) {
   const [name, setName] = useState("");
 
   const range = (): [string, string] => kind === "mese" ? monthRange(start) : kind === "settimana" ? weekRange(start) : [start, end];
+  const ok = validRange(...range()) && daysBetween(...range()) <= 92;
   const autoName = () => {
     const [s, e] = range();
     if (kind === "mese") { const d = parseDay(s); return `${monthName(d.getUTCMonth())[0].toUpperCase()}${monthName(d.getUTCMonth()).slice(1)} ${d.getUTCFullYear()}`; }
@@ -56,10 +57,10 @@ export default function PlansTab({ team }: { team: Team }) {
       <p className="mb-3 text-sm muted">Quello che vedono i membri del team: l'ultima versione di ogni piano.</p>
       <PublishedTab team={team} />
       <Sheet open={open} onClose={() => setOpen(false)} title="Nuovo piano"
-        footer={<><button className="btn" onClick={() => setOpen(false)}>Annulla</button><button className="btn btn-primary" disabled={create.isPending} onClick={() => create.mutate()}>Crea</button></>}>
+        footer={<><button className="btn" onClick={() => setOpen(false)}>Annulla</button><button className="btn btn-primary" disabled={create.isPending || !ok} onClick={() => create.mutate()}>Crea</button></>}>
         <div className="mb-3 grid grid-cols-3 gap-1 rounded-md border border-line p-1">
           {(["mese", "settimana", "libero"] as const).map((k) => (
-            <button key={k} onClick={() => setKind(k)} className={`rounded px-2 py-1.5 text-sm capitalize ${kind === k ? "bg-ink text-paper" : ""}`}>{k}</button>
+            <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)} className={`rounded px-2 py-1.5 text-sm capitalize ${kind === k ? "bg-ink text-paper" : ""}`}>{k}</button>
           ))}
         </div>
         {kind === "libero" ? (<>
@@ -71,7 +72,7 @@ export default function PlansTab({ team }: { team: Team }) {
           </Field>
           <Field label="Data di fine"><input type="date" className="input" value={range()[1]} readOnly tabIndex={-1} /></Field>
         </>)}
-        <Field label="Nome (facoltativo)"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={autoName()} /></Field>
+        <Field label="Nome (facoltativo)"><input className="input" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder={autoName()} /></Field>
         <ErrorText error={create.error} />
       </Sheet>
     </div>

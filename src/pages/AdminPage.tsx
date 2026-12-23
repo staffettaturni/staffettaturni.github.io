@@ -45,7 +45,7 @@ export default function AdminPage() {
         </div>
         <button className="btn btn-primary shrink-0" onClick={() => { setCreds(null); setCreating(true); }}>Invita</button>
       </div>
-      {users.length > 8 && <input className="input mb-3" placeholder="Cerca per nome o mail" value={q} onChange={(e) => setQ(e.target.value)} />}
+      {users.length > 8 && <input aria-label="Cerca un utente" className="input mb-3" placeholder="Cerca per nome o mail" value={q} onChange={(e) => setQ(e.target.value)} />}
       <ErrorText error={data.error} />
       <ul className="list">
         {shown.map((u) => (
@@ -188,7 +188,7 @@ function UserSheet({ u, me, teams, creds, setCreds, onClose, onChange }: {
                   {u.memberships.map((m) => (
                     <li key={m.team_id} className="flex items-center gap-2 px-3 py-2">
                       <span className="min-w-0 flex-1 truncate text-[15px]">{m.team_name}</span>
-                      <select className="input h-9 w-auto text-sm" value={m.role} onChange={(e) => act.mutate({ action: "set_membership", body: { team_id: m.team_id, role: e.target.value, person_id: m.person_id } })}>
+                      <select aria-label={`Ruolo in ${m.team_name}`} className="input h-9 w-auto text-sm" value={m.role} onChange={(e) => act.mutate({ action: "set_membership", body: { team_id: m.team_id, role: e.target.value, person_id: m.person_id } })}>
                         <option value="member">Membro</option><option value="planner">Planner</option>
                       </select>
                       <button className="btn btn-ghost h-9 text-sm" onClick={() => act.mutate({ action: "set_membership", body: { team_id: m.team_id, role: null } })}>Togli</button>
@@ -198,15 +198,15 @@ function UserSheet({ u, me, teams, creds, setCreds, onClose, onChange }: {
               )}
               {free.length > 0 && (
                 <div className="mt-3 grid grid-cols-[1fr_auto] items-end gap-2">
-                  <select className="input" value={addTeam.team_id} onChange={(e) => setAddTeam({ ...addTeam, team_id: e.target.value, person_id: "" })}>
+                  <select aria-label="Aggiungi a un team" className="input" value={addTeam.team_id} onChange={(e) => setAddTeam({ ...addTeam, team_id: e.target.value, person_id: "" })}>
                     <option value="">Aggiungi a un team…</option>{free.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                   </select>
-                  <select className="input w-auto" value={addTeam.role} onChange={(e) => setAddTeam({ ...addTeam, role: e.target.value })}>
+                  <select aria-label="Ruolo nel nuovo team" className="input w-auto" value={addTeam.role} onChange={(e) => setAddTeam({ ...addTeam, role: e.target.value })}>
                     <option value="member">Membro</option><option value="planner">Planner</option>
                   </select>
                   {addTeam.team_id && (
                     <>
-                      <select className="input col-span-2" value={addTeam.person_id} onChange={(e) => setAddTeam({ ...addTeam, person_id: e.target.value })}>
+                      <select aria-label="Persona dei piani" className="input col-span-2" value={addTeam.person_id} onChange={(e) => setAddTeam({ ...addTeam, person_id: e.target.value })}>
                         <option value="">Non è una persona dei piani</option>
                         {(people.data ?? []).filter((p) => !p.user_id).map((p) => <option key={p.id} value={p.id}>È {[p.first_name, p.last_name].filter(Boolean).join(" ")} nei piani</option>)}
                       </select>

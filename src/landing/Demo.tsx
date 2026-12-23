@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
+import { textOn } from "@/lib/colors";
 
 // Demo della vetrina: dati inventati, nessun collegamento al database.
 const DAYS = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
-const TYPES: Record<string, { name: string; color: string; dark?: boolean }> = {
-  C: { name: "Colazione", color: "#e9c46a", dark: true },
+const TYPES: Record<string, { name: string; color: string }> = {
+  C: { name: "Colazione", color: "#e9c46a" },
   P: { name: "Pranzo", color: "#2a9d8f" },
   S: { name: "Cena", color: "#3d5a98" },
-  R: { name: "Riposo", color: "#c8553d" },
+  R: { name: "Riposo", color: "#c04e37" },
 };
 const PEOPLE = ["Ada", "Bruno", "Carla", "Dario", "Elsa"];
 const PLAN = [
@@ -27,8 +28,8 @@ const STEPS = [
 function Chip({ code, delay }: { code: string; delay: number }) {
   const t = TYPES[code];
   return (
-    <span className={clsx("demo-pop flex h-5 w-full items-center justify-center rounded-[4px] font-mono text-[11px] font-semibold", t.dark ? "text-[#1c1916]" : "text-white")}
-      style={{ background: t.color, animationDelay: `${delay}ms` }}>{code}</span>
+    <span className="demo-pop flex h-5 w-full items-center justify-center rounded-[4px] font-mono text-[11px] font-semibold"
+      style={{ background: t.color, color: textOn(t.color), animationDelay: `${delay}ms` }}>{code}</span>
   );
 }
 
@@ -57,7 +58,7 @@ export default function Demo() {
       <div className="card overflow-hidden shadow-[0_30px_60px_-30px_rgb(28_25_22/0.35)]">
         <div className="flex items-center justify-between border-b border-line px-3 py-2.5">
           <span className="font-display text-sm font-bold">Sala · questa settimana</span>
-          <span className={clsx("rounded-md px-2.5 py-1 text-xs font-semibold transition-colors", step === 1 ? "demo-press bg-signal text-white" : step === 3 ? "bg-ink text-paper" : "border border-line")}>
+          <span className={clsx("rounded-md px-2.5 py-1 text-xs font-semibold transition-colors", step === 1 ? "demo-press bg-signal text-onsignal" : step === 3 ? "bg-ink text-paper" : "border border-line")}>
             {step === 3 ? "Pubblicato" : "Proponi"}
           </span>
         </div>
@@ -87,9 +88,9 @@ export default function Demo() {
                 {DAYS.map((_, d) => (
                   <button key={d} type="button" aria-label={`${p}, ${DAYS[d]}: cambia turno`} onClick={() => toggle(r, d)}
                     className="flex h-12 flex-col items-center justify-center gap-0.5 border-l border-t border-line px-1 hover:bg-ink/5">
-                    {step === 0
+                    <span aria-hidden="true" className="contents">{step === 0
                       ? (r === 2 && d === 0) || (r === 3 && d === 4) ? <Chip code="R" delay={200 + r * 200} /> : null
-                      : plan[r][d].split("").map((c) => <Chip key={c} code={c} delay={step === 1 ? d * 180 + r * 90 : 0} />)}
+                      : plan[r][d].split("").map((c) => <Chip key={c} code={c} delay={step === 1 ? d * 180 + r * 90 : 0} />)}</span>
                   </button>
                 ))}
               </div>

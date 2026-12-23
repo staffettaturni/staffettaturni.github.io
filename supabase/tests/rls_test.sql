@@ -348,7 +348,10 @@ begin
   insert into esito(test, ok) values ('persona anonimizzata', (select first_name from public.people where id = per) = 'Ex membro');
   insert into esito(test, ok) values ('turni conservati', exists (select 1 from public.assignments where person_id = per));
   insert into esito(test, ok) values ('nome tolto anche dalle versioni', not exists (
-    select 1 from public.plan_versions v, jsonb_array_elements(v.snapshot->'people') e where e->>'first_name' = 'Anna'));
+    select 1 from public.plan_versions v, jsonb_array_elements(v.snapshot->'people') e
+    where v.team_id = (select team_id from public.people where id = per) and e->>'first_name' = 'Anna'));
+  insert into esito(test, ok) values ('la persona era davvero in una versione', exists (
+    select 1 from public.plan_versions v, jsonb_array_elements(v.snapshot->'people') e where e->>'id' = per::text));
 end $$;
 
 -- nemmeno l'amministratore cancella fisicamente

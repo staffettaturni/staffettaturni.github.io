@@ -25,6 +25,11 @@ export function eachDay(start: string, end: string): string[] {
   return out;
 }
 
+/** Periodo scritto per intero, con la fine dopo l'inizio e, se dati, dentro i limiti. */
+export function validRange(start: string, end: string, min = "2000-01-01", max = "2100-12-31"): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(start) && /^\d{4}-\d{2}-\d{2}$/.test(end) && start >= min && start <= end && end <= max;
+}
+
 /** 0 = lunedì … 6 = domenica */
 export function weekdayIndex(d: string): number {
   return (parseDay(d).getUTCDay() + 6) % 7;
@@ -38,13 +43,18 @@ export function weekdayShort(d: string): string {
   return GIORNI[weekdayIndex(d)];
 }
 
+const valid = (x: Date) => !Number.isNaN(x.getTime());
+
+// una data svuotata mentre si compila non deve far cadere la pagina
 export function dayLong(d: string): string {
   const x = parseDay(d);
+  if (!valid(x)) return "…";
   return `${GIORNI_LUNGHI[weekdayIndex(d)]} ${x.getUTCDate()} ${MESI[x.getUTCMonth()]}`;
 }
 
 export function dayShort(d: string): string {
   const x = parseDay(d);
+  if (!valid(x)) return "…";
   return `${x.getUTCDate()} ${MESI[x.getUTCMonth()].slice(0, 3)}`;
 }
 

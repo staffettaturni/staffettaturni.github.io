@@ -11,3 +11,5 @@ e2e/.stack.json
 dist-e2e
 test-results
 playwright-report
+.stack-bin
+stack.log

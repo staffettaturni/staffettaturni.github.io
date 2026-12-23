@@ -1,5 +1,7 @@
 import { HashRouter, Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { auth } from "./data/api";
 import { SessionProvider, useSession } from "./session";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Loading } from "./components/ui";
 import { Wordmark } from "./components/Brand";
 import LoginPage from "./pages/LoginPage";
@@ -7,7 +9,7 @@ import HomePage from "./pages/HomePage";
 import TeamPage from "./pages/TeamPage";
 import PlanEditorPage from "./pages/PlanEditorPage";
 import AdminPage from "./pages/AdminPage";
-import { BlockedPage, ChangePasswordPage, MfaSetupPage, MfaVerifyPage } from "./pages/SecurityPages";
+import { BlockedPage, ChangePasswordPage, OfflinePage, MfaSetupPage, MfaVerifyPage } from "./pages/SecurityPages";
 import AccountPage from "./pages/AccountPage";
 import NotificationsPage from "./pages/NotificationsPage";
 import { NotificationBell } from "./components/NotificationBell";
@@ -43,7 +45,7 @@ function Shell({ children }: { children: ReactNode }) {
           {session && <div className="sm:hidden"><NotificationBell /></div>}
         </div>
       </header>
-      <main className={`mx-auto max-w-6xl px-4 pt-6 ${session ? "pb-28 sm:pb-16" : "pb-16"}`}>{children}</main>
+      <main className={`mx-auto max-w-6xl px-4 pt-6 ${session ? "pb-28 sm:pb-16" : "pb-16"}`}><ErrorBoundary key={loc.pathname}>{children}</ErrorBoundary></main>
       {session && (
         <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden">
           {tab("/", "Turni e team", !onAccount && !onAdmin)}
@@ -65,8 +67,9 @@ function Private({ children }: { children: ReactNode }) {
   switch (gate) {
     case "loading": return <Loading />;
     case "out":
-      try { sessionStorage.setItem(NEXT, loc.pathname + loc.search); } catch { /* niente */ }
+      try { if (auth.left) sessionStorage.removeItem(NEXT); else sessionStorage.setItem(NEXT, loc.pathname + loc.search); } catch { /* niente */ }
       return <Navigate to="/" replace />;
+    case "offline": return <OfflinePage />;
     case "no-profile": return <BlockedPage disabled={false} />;
     case "disabled": return <BlockedPage disabled />;
     case "mfa-setup": return <MfaSetupPage />;
@@ -79,7 +82,9 @@ function Private({ children }: { children: ReactNode }) {
 function SignIn() {
   const { gate } = useSession();
   if (gate === "loading") return <Loading />;
+  if (gate === "offline") return <OfflinePage />;
   if (gate === "out") return <LoginPage />;
+  auth.left = false;
   let next = "/";
   try { next = sessionStorage.getItem(NEXT) || "/"; sessionStorage.removeItem(NEXT); } catch { /* niente */ }
   return <Navigate to={next.startsWith("/") && !next.startsWith("//") ? next : "/"} replace />;

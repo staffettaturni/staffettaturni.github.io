@@ -6,13 +6,13 @@ import clsx from "clsx";
 import type { Assignment, Plan } from "@/types";
 import {
   archivePlan, getPlan, listAssignments, listPeople, listPlans, listRequests, listServices, listShiftTypes,
-  listMemberRequests, listMemberships, listTeams, listVersions, publishPlan, setCells, setFarmaciaCells, updatePlan, type CellWrite,
+  listMemberRequests, listMemberships, listTeams, lastVersions, publishPlan, setCells, setFarmaciaCells, updatePlan, type CellWrite, type FarmaciaWrite,
 } from "@/data/api";
 import { buildIndex, check as checkRules, findSingles, fitsPart, rulesFor, splitSpread, weeksOf, type Ctx } from "@/lib/rules";
 import { SinglesSheet } from "./plan/SinglesSheet";
 import { CellPicker, ControlSheet, ProposeSheet, RequestsSheet } from "./plan/PlanTools";
 import { SummaryTable } from "@/components/SummaryTable";
-import { addDays, daysBetween, dayLong, dayShort, eachDay, todayRome } from "@/lib/dates";
+import { addDays, daysBetween, dayLong, dayShort, eachDay, todayRome, validRange } from "@/lib/dates";
 import { cellKey, diffCells } from "@/lib/diff";
 import { fillCycle, suggestedShift } from "@/lib/cycle";
 import { formatHours, timeLabel, totals } from "@/lib/shifts";
@@ -36,7 +36,7 @@ export default function PlanEditorPage() {
   const types = useQuery({ queryKey: ["shiftTypes", teamId], queryFn: () => listShiftTypes(teamId) });
   const services = useQuery({ queryKey: ["services", teamId], queryFn: () => listServices(teamId) });
   const assignments = useQuery({ queryKey: ["assignments", planId], queryFn: () => listAssignments(planId) });
-  const versions = useQuery({ queryKey: ["versions", teamId, planId], queryFn: () => listVersions(teamId, planId) });
+  const versions = useQuery({ queryKey: ["versions", teamId, planId], queryFn: () => lastVersions(planId) });
   const teams = useQuery({ queryKey: ["teams"], queryFn: listTeams });
   const requests = useQuery({ queryKey: ["requests", planId], queryFn: () => listRequests(planId) });
 
@@ -45,18 +45,18 @@ export default function PlanEditorPage() {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [service, setService] = useState<string | null>(null);
-  const [view, setView] = useState<"griglia" | "giorno">(window.innerWidth >= 768 ? "griglia" : "griglia");
+  const [view, setView] = useState<"griglia" | "giorno">("griglia");
   const [day, setDay] = useState<string | null>(null);
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["assignments", planId] });
   };
   const writeFarm = useMutation({
-    mutationFn: (cells: Parameters<typeof setFarmaciaCells>[1]) => setFarmaciaCells(plan.data!, cells, assignments.data ?? [], typeIdsOf(types.data ?? [])),
+    mutationFn: (cells: FarmaciaWrite[]) => setFarmaciaCells(plan.data!, cells, typeIdsOf(types.data ?? [])),
     onSettled: refresh,
   });
   const write = useMutation({
-    mutationFn: (cells: CellWrite[]) => setCells(plan.data!, cells, assignments.data ?? []),
+    mutationFn: (cells: CellWrite[]) => setCells(plan.data!, cells),
     onSettled: refresh,
   });
   const team = teams.data?.find((t) => t.id === teamId);
@@ -299,15 +299,15 @@ export default function PlanEditorPage() {
 
       <CycleSheet open={panel === "ciclo"} onClose={() => setPanel(null)} plan={p} people={people.data ?? []} types={st} services={sv}
         onApply={(cells) => { write.mutate(cells); setPanel(null); }} />
-      <CopySheet open={panel === "copia"} onClose={() => setPanel(null)} plan={p} current={list}
+      <CopySheet open={panel === "copia"} onClose={() => setPanel(null)} plan={p} current={list} people={people.data ?? []} types={st} services={sv}
         onApply={(cells) => { write.mutate(cells); setPanel(null); }} />
       <TotalsSheet open={panel === "totali"} onClose={() => setPanel(null)} people={visiblePeople} types={st} assignments={list} />
       <PublishSheet open={panel === "pubblica"} onClose={() => setPanel(null)} plan={p} changes={p.current_version ? (changed?.size ?? 0) : list.length}
-        onDone={() => { qc.invalidateQueries({ queryKey: ["plan", planId] }); qc.invalidateQueries({ queryKey: ["versions", teamId] }); qc.invalidateQueries({ queryKey: ["versions", teamId, planId] }); qc.invalidateQueries({ queryKey: ["plans", teamId] }); }} />
+        onDone={() => { qc.invalidateQueries({ queryKey: ["plan", planId] }); qc.invalidateQueries({ queryKey: ["versions", teamId] }); qc.invalidateQueries({ queryKey: ["latest"] }); qc.invalidateQueries({ queryKey: ["plans", teamId] }); }} />
       <OtherSheet farmacia={farm} teamId={teamId} open={panel === "altro"} onClose={() => setPanel(null)} plan={p} onCopy={() => setPanel("copia")} onOpen={(x) => setPanel(x)}
         onSelect={() => { setPanel(null); setSelecting(true); setSelected(new Set()); }}
         onSaved={() => { qc.invalidateQueries({ queryKey: ["plan", planId] }); qc.invalidateQueries({ queryKey: ["plans", teamId] }); }}
-        onArchived={() => { qc.invalidateQueries({ queryKey: ["plans", teamId] }); nav(`/team/${teamId}`); }} />
+        onArchived={() => { for (const k of [["plans", teamId], ["versions", teamId], ["latest"]]) qc.invalidateQueries({ queryKey: k }); nav(`/team/${teamId}`); }} />
     </div>
   );
 }
@@ -357,7 +357,7 @@ function CycleSheet({ open, onClose, plan, people, types, services, onApply }: {
 
   return (
     <Sheet open={open} onClose={onClose} title="Riempi con un ciclo" wide
-      footer={<><button className="btn" onClick={onClose}>Annulla</button><button className="btn btn-primary" disabled={seq.length === 0 || ids.length === 0} onClick={apply}>Riempi</button></>}>
+      footer={<><button className="btn" onClick={onClose}>Annulla</button><button className="btn btn-primary" disabled={seq.length === 0 || ids.length === 0 || !validRange(from, to, plan.start_date, plan.end_date)} onClick={apply}>Riempi</button></>}>
       <p className="mb-3 text-sm muted">Componi la sequenza che si ripete, per esempio M M P P N N e quattro riposi. Ogni persona parte sfasata rispetto alla precedente.</p>
       <span className="label">Sequenza ({seq.length} giorni)</span>
       <div className="mb-2 flex min-h-[2.75rem] flex-wrap items-center gap-1 rounded-md border border-line p-2">
@@ -378,7 +378,7 @@ function CycleSheet({ open, onClose, plan, people, types, services, onApply }: {
         <Field label="Dal"><input type="date" className="input" min={plan.start_date} max={plan.end_date} value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
         <Field label="Al"><input type="date" className="input" min={plan.start_date} max={plan.end_date} value={to} onChange={(e) => setTo(e.target.value)} /></Field>
         <Field label="Sfasamento (giorni)" hint={`Consigliato ${suggestedShift(seq.length, ids.length)}`}>
-          <input type="number" min={0} className="input" value={sh} onChange={(e) => setShift(Number(e.target.value))} />
+          <input type="number" min={0} className="input" value={sh} onChange={(e) => setShift(e.target.value === "" ? null : Math.max(0, Math.round(Number(e.target.value))))} />
         </Field>
       </div>
       {services.length > 0 && (
@@ -402,7 +402,7 @@ function CycleSheet({ open, onClose, plan, people, types, services, onApply }: {
   );
 }
 
-function CopySheet({ open, onClose, plan, current, onApply }: { open: boolean; onClose: () => void; plan: Plan; current: Assignment[]; onApply: (c: Cell[]) => void }) {
+function CopySheet({ open, onClose, plan, current, people, types, services, onApply }: { open: boolean; onClose: () => void; plan: Plan; current: Assignment[]; people: { id: string }[]; types: { id: string }[]; services: { id: string }[]; onApply: (c: Cell[]) => void }) {
   const plans = useQuery({ queryKey: ["plans", plan.team_id], queryFn: () => listPlans(plan.team_id), enabled: open });
   const [src, setSrc] = useState("");
   const [busy, setBusy] = useState(false);
@@ -413,7 +413,10 @@ function CopySheet({ open, onClose, plan, current, onApply }: { open: boolean; o
     setBusy(true); setError(null);
     try {
       const source = others.find((x) => x.id === src)!;
-      const rows = await listAssignments(src);
+      // persone, turni e reparti tolti nel frattempo non si ricopiano
+      const has = (l: { id: string }[]) => new Set(l.map((x) => x.id));
+      const [pp, tt, ss] = [has(people), has(types), has(services)];
+      const rows = (await listAssignments(src)).filter((a) => pp.has(a.person_id) && tt.has(a.shift_type_id));
       const len = daysBetween(plan.start_date, plan.end_date);
       const byCell = new Map<string, Cell>();
       for (const a of rows) {
@@ -421,8 +424,8 @@ function CopySheet({ open, onClose, plan, current, onApply }: { open: boolean; o
         if (i < 0 || i > len) continue;
         const day = addDays(plan.start_date, i);
         const k = cellKey(a.person_id, day);
-        const c = byCell.get(k) ?? { person_id: a.person_id, day, shift_type_ids: [], service_id: a.service_id };
-        c.shift_type_ids.push(a.shift_type_id);
+        const c = byCell.get(k) ?? { person_id: a.person_id, day, shift_type_ids: [], shifts: [] };
+        c.shifts!.push({ shift_type_id: a.shift_type_id, service_id: a.service_id && ss.has(a.service_id) ? a.service_id : null, extra_turn: !!a.extra_turn, note: a.note ?? null });
         byCell.set(k, c);
       }
       const touched = new Set([...byCell.values()].map((c) => c.person_id));
@@ -455,7 +458,7 @@ function TotalsSheet({ open, onClose, people, types, assignments }: {
   const t = totals(assignments, types);
   return (
     <Sheet open={open} onClose={onClose} title="Totali del periodo" wide>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" role="region" aria-label="Tabella" tabIndex={0}>
         <table className="w-full text-sm tnum">
           <thead>
             <tr className="border-b border-line text-left text-xs muted">
@@ -490,7 +493,7 @@ function PublishSheet({ open, onClose, plan, changes, onDone }: { open: boolean;
     <Sheet open={open} onClose={onClose} title={`Pubblicare la versione ${plan.current_version + 1}?`}
       footer={<><button className="btn" onClick={onClose}>Annulla</button><button className="btn btn-primary" disabled={pub.isPending} onClick={() => pub.mutate()}>Pubblica</button></>}>
       <p className="text-sm">
-        {plan.current_version === 0 ? "Il team e chi ha il link vedranno questo piano." : changes === 0 ? "Nessuna casella è cambiata rispetto alla versione pubblicata." : `${changes} ${changes === 1 ? "casella cambiata" : "caselle cambiate"} rispetto alla versione ${plan.current_version}: chi la apre le vede evidenziate.`}
+        {plan.current_version === 0 ? "Tutto il team vedrà questo piano." : changes === 0 ? "Nessuna casella è cambiata rispetto alla versione pubblicata." : `${changes} ${changes === 1 ? "casella cambiata" : "caselle cambiate"} rispetto alla versione ${plan.current_version}: chi la apre le vede evidenziate.`}
       </p>
       <p className="mt-2 text-sm">
         {recipients === 0 ? "Nessun membro con un account da avvisare." : `Riceveranno una notifica ${recipients === 1 ? "1 persona" : `${recipients} persone`}${plan.current_version > 0 ? ", ognuna con i propri giorni cambiati" : ""}.`}
@@ -522,12 +525,12 @@ function OtherSheet({ farmacia, teamId, open, onClose, plan, onCopy, onOpen, onS
         <button className="btn" onClick={() => copyText(appUrl(`/team/${teamId}`)).then((ok) => setMsg(ok ? "Indirizzo copiato: chi ha l'accesso lo apre, gli altri vedono solo la pagina iniziale." : appUrl(`/team/${teamId}`)))}>Copia l'indirizzo del team</button>
       </div>
       {msg && <p className="mb-4 text-sm">{msg}</p>}
-      <Field label="Nome del piano"><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+      <Field label="Nome del piano"><input className="input" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field>
       <button className="btn w-full" disabled={!name.trim() || save.isPending} onClick={() => save.mutate()}>Salva il nome</button>
       <button className="btn btn-danger mt-6 w-full" onClick={() => setAsk(true)}>Archivia il piano</button>
       <ErrorText error={save.error ?? arch.error} />
       <Confirm open={ask} onClose={() => setAsk(false)} title="Archiviare il piano?" confirmLabel="Archivia" danger
-        text="Sparisce dall'elenco e i suoi link smettono di funzionare. I dati restano conservati." onConfirm={() => arch.mutate()} />
+        text="Sparisce dall'elenco e il team non lo vede più tra i suoi turni. Nello Storico resta tutto." onConfirm={() => arch.mutate()} />
     </Sheet>
   );
 }

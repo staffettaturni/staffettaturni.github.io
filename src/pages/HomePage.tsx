@@ -9,10 +9,10 @@ import { timeLabel } from "@/lib/shifts";
 import { Empty, ErrorText, Field, Loading, Sheet, ShiftChip } from "@/components/ui";
 
 const PRESETS = [
-  { value: "hotel_ristoranti", cat: "hotel_ristoranti", label: "Hostess", hint: "Ristoranti con colazione, pranzo e cena; regole off, mezza giornata e spezzati già impostate" },
+  { value: "hotel_ristoranti", cat: "hotel_ristoranti", label: "Hostess", hint: "Crei tu i ristoranti e i loro servizi; regole su off, mezza giornata e spezzati già impostate" },
   { value: "ricevimento", cat: "ricevimento", label: "Ricevimento", hint: "Mattina, pomeriggio e notte; un off a settimana e riposo tra i turni" },
   { value: "ristorazione", cat: "ristorazione", label: "Ristorazione", hint: "Pranzo, cena e spezzato; sala e cucina; un off a settimana" },
-  { value: "farmacia", cat: "farmacia", label: "Farmacia", hint: "Mattina, pomeriggio, orario spezzato e guardia notturna; un off a settimana" },
+  { value: "farmacia", cat: "farmacia", label: "Farmacia", hint: "Mattina, pomeriggio, orario spezzato, ore di contratto e reperibilità; orari liberi per ognuno" },
   { value: "7x24", cat: "generico", label: "7 giorni su 7, 24 ore", hint: "Mattina 06-14, Pomeriggio 14-22, Notte 22-06, Reperibilità, Riposo, Ferie" },
   { value: "negozio", cat: "generico", label: "Negozio", hint: "Apertura, Chiusura, Giornata" },
   { value: "vuoto", cat: "generico", label: "Da zero", hint: "Crei tu i turni" },
@@ -50,10 +50,12 @@ export default function HomePage() {
       for (const a of v.snapshot.assignments) {
         if (a.person_id !== me || a.day < today || a.day > until) continue;
         const st = types.get(a.shift_type_id);
-        if (st) out.push({ day: a.day, team: v.snapshot.team.name, code: st.code, color: st.color, name: st.name, time: timeLabel(st) });
+        // farmacia: l'orario è quello scritto nella casella
+        const own = st && a.start_time ? { ...st, start_time: a.start_time, end_time: a.end_time ?? null, start_time2: a.start_time2 ?? null, end_time2: a.end_time2 ?? null } : st;
+        if (st) out.push({ day: a.day, team: v.snapshot.team.name, code: st.code, color: st.color, name: st.name, time: timeLabel(own!) });
       }
     }
-    return out.sort((a, b) => a.day.localeCompare(b.day));
+    return out.sort((a, b) => a.day.localeCompare(b.day) || a.time.localeCompare(b.time));
   }, [versions.data, linked, today]);
 
   if (teams.isLoading) return <Loading />;
@@ -62,6 +64,7 @@ export default function HomePage() {
     <div className="grid gap-8 md:grid-cols-[1fr_1fr]">
       <section>
         <h1 className="h1 mb-3">I miei turni</h1>
+        <ErrorText error={versions.error} />
         {linked.length === 0 ? (
           <Empty>Qui vedrai i tuoi turni dei prossimi 14 giorni, quando sarai collegato a una persona dei piani.</Empty>
         ) : versions.isLoading ? <Loading /> : upcoming.length === 0 ? (
@@ -107,7 +110,7 @@ export default function HomePage() {
       <Sheet open={open} onClose={() => setOpen(false)} title="Nuovo team"
         footer={<><button className="btn" onClick={() => setOpen(false)}>Annulla</button>
           <button className="btn btn-primary" disabled={!name.trim() || create.isPending} onClick={() => create.mutate()}>Crea</button></>}>
-        <Field label="Nome del team"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Es. Service desk, Ristorante Da Mario" autoFocus /></Field>
+        <Field label="Nome del team"><input className="input" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="Es. Service desk, Ristorante Da Mario" autoFocus /></Field>
         <span className="label">Che tipo di lavoro</span>
         <div className="space-y-2">
           {allowed.map((p) => (

@@ -6,10 +6,13 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:e2e": "vite build --mode e2e --outDir dist-e2e",
+    "stack": "node e2e/stack/locale.mjs",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
     "test": "TZ=Europe/Rome vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "test:sql": "bash e2e/stack/prove-sql.sh"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.2",

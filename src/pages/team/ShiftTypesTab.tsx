@@ -67,7 +67,7 @@ export default function ShiftTypesTab({ team }: { team: Team }) {
         </>}>
         {edit && <>
           <div className="grid grid-cols-[1fr_5rem] gap-3">
-            <Field label="Nome"><input className="input" value={edit.name ?? ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder={hotel ? "Pranzo Sicania" : "Mattina"} /></Field>
+            <Field label="Nome"><input className="input" maxLength={40} value={edit.name ?? ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder={hotel ? "Pranzo Sicania" : "Mattina"} /></Field>
             <Field label="Sigla"><input className="input uppercase" maxLength={3} value={edit.code ?? ""} onChange={(e) => setEdit({ ...edit, code: e.target.value })} placeholder={hotel ? "PS" : "M"} /></Field>
           </div>
           {(venues.data ?? []).length > 0 && (

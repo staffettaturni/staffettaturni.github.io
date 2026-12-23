@@ -29,14 +29,27 @@ export default function TeamPage() {
   const setTab = (t: Tab) => setParams({ tab: t }, { replace: true });
   // le schede unite: i vecchi indirizzi (?tab=pubblicati, accessi, servizi) portano a quella nuova
   const OLD: Partial<Record<Tab, Tab>> = { pubblicati: "piani", accessi: "persone", servizi: "turni" };
-  const asked = raw && planner ? (OLD[raw] ?? raw) : raw;
-  const current: Tab = asked ?? (planner ? "piani" : "pubblicati");
   const pending = useQuery({ queryKey: ["member-requests", teamId], queryFn: () => listMemberRequests(teamId), enabled: !!team });
   const waiting = planner ? (pending.data ?? []).filter((r) => r.status === "in_attesa").length : 0;
-
   const hotel = team?.category === "hotel_ristoranti";
   const farm = team?.category === "farmacia";
+  const tabs: { value: Tab; label: string }[] = planner ? [
+    { value: "piani", label: "Piani" },
+    { value: "persone", label: "Persone" },
+    ...(farm ? [] : [{ value: "turni" as Tab, label: hotel ? "Servizi" : "Turni" }]),
+    { value: "regole", label: "Regole" },
+    { value: "richieste", label: waiting > 0 ? `Richieste (${waiting})` : "Richieste" },
+    { value: "storico", label: "Storico" },
+  ] : [
+    { value: "pubblicati", label: "Piani pubblicati" },
+    { value: "storico", label: "Storico" },
+    { value: "richieste", label: "Le mie richieste" },
+  ];
+  // una scheda che non esiste, o che non spetta a questo ruolo, porta alla prima
+  const asked = raw && planner ? (OLD[raw] ?? raw) : raw;
+  const current: Tab = tabs.find((t) => t.value === asked)?.value ?? tabs[0].value;
   if (teams.isLoading) return <Loading />;
+  if (teams.error) return <ErrorText error={teams.error} />;
   if (!team) return <p className="text-sm muted">Team non trovato. <Link className="underline" to="/">Torna all'inizio</Link></p>;
 
   return (
@@ -52,18 +65,7 @@ export default function TeamPage() {
         <Field label="Nome"><input className="input" value={renaming ?? ""} maxLength={80} autoFocus onChange={(e) => setRenaming(e.target.value)} /></Field>
         <ErrorText error={rename.error} />
       </Sheet>
-      <Tabs<Tab> value={current} onChange={setTab} items={planner ? [
-        { value: "piani", label: "Piani" },
-        { value: "persone", label: "Persone" },
-        ...(farm ? [] : [{ value: "turni" as Tab, label: hotel ? "Servizi" : "Turni" }]),
-        { value: "regole", label: "Regole" },
-        { value: "richieste", label: waiting > 0 ? `Richieste (${waiting})` : "Richieste" },
-        { value: "storico", label: "Storico" },
-      ] : [
-        { value: "pubblicati", label: "Piani pubblicati" },
-        { value: "storico", label: "Storico" },
-        { value: "richieste", label: "Le mie richieste" },
-      ]} />
+      <Tabs<Tab> value={current} onChange={setTab} items={tabs} />
       {current === "piani" && <PlansTab team={team} />}
       {current === "persone" && <PeopleTab team={team} />}
       {current === "turni" && <ShiftTypesTab team={team} />}

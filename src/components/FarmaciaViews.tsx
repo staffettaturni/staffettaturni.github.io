@@ -32,7 +32,7 @@ export function FarmaciaWeek({ days, people, assignments, types, settings, onCel
       {weeks.map((week) => {
         const calls = week.map((d) => people.filter((p) => infoOf(info, p.id, d).onCall));
         return (
-          <div key={week[0]} className="overflow-x-auto rounded-md border border-line">
+          <div key={week[0]} className="overflow-x-auto rounded-md border border-line" role="region" aria-label="Tabella" tabIndex={0}>
             <table className="w-full min-w-[640px] border-collapse text-sm">
               <thead>
                 <tr className="border-b border-line text-xs muted">
@@ -88,7 +88,7 @@ export function FarmaciaWeek({ days, people, assignments, types, settings, onCel
                 {settings.reperibilita && <tr>
                   <th className="sticky left-0 z-10 bg-paper px-2 py-1.5 text-left text-xs font-medium muted">Reperibile</th>
                   {week.map((d, i) => (
-                    <td key={d} className="px-0.5 py-1.5 text-center text-[11px] text-[#7b4b94]">{calls[i].length ? calls[i].map((p) => p.first_name).join(", ") : <span className="muted">—</span>}</td>
+                    <td key={d} className="px-0.5 py-1.5 text-center text-[11px] font-medium">{calls[i].length ? calls[i].map((p) => p.first_name).join(", ") : <span className="muted">—</span>}</td>
                   ))}
                   <td />
                 </tr>}
@@ -115,7 +115,7 @@ function Coverage({ week, people, info, settings }: { week: string[]; people: FP
         <span className="text-xs font-medium">Persone in farmacia</span>
         <span className={clsx("text-xs", missing > 0 ? "text-signal" : "muted")}>{missing === 0 ? "Tutti gli orari di apertura sono coperti" : `${missing} ${missing === 1 ? "mezz'ora scoperta" : "mezz'ore scoperte"} rispetto al minimo`}</span>
       </div>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" role="region" aria-label="Tabella" tabIndex={0}>
         <div className="min-w-[560px]">
           <div className="grid grid-cols-[3.5rem_1fr] gap-x-2 text-[11px]">
             <div />
@@ -130,7 +130,7 @@ function Coverage({ week, people, info, settings }: { week: string[]; people: FP
                     {r.cov.map((s) => (
                       <span key={s.t} title={`${shortTime(s.t)}–${shortTime(s.t + 30)}: ${s.n} ${s.n === 1 ? "persona" : "persone"}`}
                         className={clsx("flex flex-1 items-center justify-center border-r border-paper mono tnum",
-                          s.n === 0 ? "bg-signal text-white" : s.n < s.need ? "bg-signal/25 text-signal" : s.n > s.max ? "bg-ink text-paper" : "bg-ink/[0.07]")}>{s.n}</span>
+                          s.n === 0 ? "bg-signal text-onsignal" : s.n < s.need ? "bg-signal/25 text-signal" : s.n > s.max ? "bg-ink text-paper" : "bg-ink/[0.07]")}>{s.n}</span>
                     ))}
                   </div>
                 ) : <span className="my-0.5 flex h-5 items-center rounded bg-ink/[0.04] px-2 muted">chiuso</span>}
@@ -155,7 +155,7 @@ export function FarmaciaDay({ day, people, assignments, types, settings, onPerso
   for (let t = Math.ceil(o / 60) * 60; t <= c; t += 60) hours.push(t);
   const band = { left: pct(ls), width: `${((Math.min(le, c) - Math.max(ls, o)) / span) * 100}%` };
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto" role="region" aria-label="Tabella" tabIndex={0}>
       <div className="min-w-[620px]">
         <div className="grid grid-cols-[7rem_1fr] gap-x-2 text-xs">
           <div />
@@ -184,7 +184,7 @@ export function FarmaciaDay({ day, people, assignments, types, settings, onPerso
           <div className="relative my-1 flex h-7">
             {cov.map((s) => (
               <span key={s.t} className={clsx("flex flex-1 items-center justify-center border-r border-paper text-[11px] mono tnum",
-                s.n === 0 && s.need > 0 ? "bg-signal text-white" : s.n < s.need ? "bg-signal/25 text-signal" : s.n > s.max ? "bg-ink text-paper" : "bg-ink/[0.07]")}>{s.n}</span>
+                s.n === 0 && s.need > 0 ? "bg-signal text-onsignal" : s.n < s.need ? "bg-signal/25 text-signal" : s.n > s.max ? "bg-ink text-paper" : "bg-ink/[0.07]")}>{s.n}</span>
             ))}
           </div>
         </div>
@@ -200,7 +200,7 @@ export function FarmaciaSummary({ days, people, assignments, types, settings }: 
   const name = new Map(people.map((p) => [p.id, who(p)]));
   const maxSp = Math.max(0, ...rows.map((r) => r.splits));
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto" role="region" aria-label="Tabella" tabIndex={0}>
       <table className="w-full min-w-[520px] text-sm">
         <thead>
           <tr className="border-b border-line text-left text-xs muted">

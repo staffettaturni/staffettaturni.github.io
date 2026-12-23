@@ -1,24 +1,48 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import clsx from "clsx";
 import { X } from "lucide-react";
 import { textOn } from "@/lib/colors";
+
+// finestre aperte, l'ultima è quella in primo piano: solo lei risponde a Esc e al tasto Tab
+const stack: object[] = [];
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([tabindex="-1"]), select:not([disabled]), textarea:not([disabled]), summary';
 
 /** Finestra: dal basso sul telefono, centrata su schermi grandi. */
 export function Sheet({ open, onClose, title, children, footer, wide }: {
   open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
   useEffect(() => {
     if (!open) return;
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const me = {};
+    stack.push(me);
+    const before = document.activeElement as HTMLElement | null;
+    if (!box.current?.contains(before)) box.current?.focus();
+    const k = (e: KeyboardEvent) => {
+      if (stack[stack.length - 1] !== me) return;
+      if (e.key === "Escape") { e.stopImmediatePropagation(); close.current(); }
+      if (e.key !== "Tab" || !box.current) return;
+      const all = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.offsetParent !== null);
+      const first = all[0], last = all[all.length - 1], at = document.activeElement;
+      if (!first) return;
+      if (e.shiftKey && (at === first || at === box.current)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (at === last || !box.current.contains(at))) { e.preventDefault(); first.focus(); }
+    };
     window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [open, onClose]);
+    return () => {
+      window.removeEventListener("keydown", k);
+      stack.splice(stack.indexOf(me), 1);
+      if (before?.isConnected) before.focus();
+    };
+  }, [open]);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-[#1c1916]/45" onClick={onClose} />
-      <div className={clsx(
-        "relative flex max-h-[88dvh] w-full flex-col rounded-t-xl border border-line bg-paper sm:rounded-xl",
+      <div ref={box} tabIndex={-1} className={clsx(
+        "relative flex max-h-[88dvh] w-full flex-col rounded-t-xl border border-line bg-paper outline-none sm:rounded-xl",
         wide ? "sm:max-w-2xl" : "sm:max-w-md",
       )}>
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
@@ -45,7 +69,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 export function ErrorText({ error }: { error: unknown }) {
   if (!error) return null;
   const msg = error instanceof Error ? error.message : String(error);
-  return <p className="my-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{msg}</p>;
+  return <p role="alert" className="my-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{msg}</p>;
 }
 
 export function Loading() {
@@ -81,12 +105,12 @@ export function ShiftChip({ code, color, small, wide }: { code: string; color: s
   );
 }
 
-export function Confirm({ open, title, text, confirmLabel, danger, onConfirm, onClose }: {
-  open: boolean; title: string; text: ReactNode; confirmLabel: string; danger?: boolean; onConfirm: () => void; onClose: () => void;
+export function Confirm({ open, title, text, confirmLabel, danger, disabled, onConfirm, onClose }: {
+  open: boolean; title: string; text: ReactNode; confirmLabel: string; danger?: boolean; disabled?: boolean; onConfirm: () => void; onClose: () => void;
 }) {
   return (
     <Sheet open={open} onClose={onClose} title={title}
-      footer={<><button className="btn" onClick={onClose}>Annulla</button><button className={clsx("btn", danger ? "btn-danger" : "btn-primary")} onClick={onConfirm}>{confirmLabel}</button></>}>
+      footer={<><button className="btn" onClick={onClose}>Annulla</button><button className={clsx("btn", danger ? "btn-danger" : "btn-primary")} disabled={disabled} onClick={onConfirm}>{confirmLabel}</button></>}>
       <div className="text-sm">{text}</div>
     </Sheet>
   );

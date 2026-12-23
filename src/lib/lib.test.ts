@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ShiftType } from "@/types";
-import { addDays, eachDay, monthRange, weekRange, weekdayIndex } from "./dates";
+import { addDays, dayLong, dayShort, eachDay, monthRange, validRange, weekRange, weekdayIndex } from "./dates";
+import { COLORS, textOn } from "./colors";
 import { romeToUtc } from "./time";
 import { hours, isNight, segments, timeLabel, totals } from "./shifts";
 import { fillCycle, suggestedShift } from "./cycle";
@@ -134,5 +135,25 @@ describe("festività", () => {
   it("Pasquetta e fisse", () => {
     const h = holidaysIn(["2026-04-06", "2026-04-07", "2027-03-29", "2026-12-25", "2026-12-24"]);
     expect([...h].sort()).toEqual(["2026-04-06", "2026-12-25", "2027-03-29"]);
+  });
+});
+
+describe("date scritte a metà", () => {
+  it("un periodo vale solo se intero, in ordine e nei limiti", () => {
+    expect(validRange("2027-01-01", "2027-01-01")).toBe(true);
+    for (const [a, b] of [["", "2027-01-01"], ["2027-01-01", ""], ["2027-01-02", "2027-01-01"], ["0002-01-01", "2027-01-01"]]) expect(validRange(a, b)).toBe(false);
+    expect(validRange("2027-01-01", "2027-01-09", "2027-01-02")).toBe(false);
+    expect(validRange("2027-01-01", "2027-01-09", "2027-01-01", "2027-01-08")).toBe(false);
+  });
+  it("una data vuota si scrive «…» invece di far cadere la pagina", () => {
+    expect([dayLong(""), dayShort("")]).toEqual(["…", "…"]);
+    expect(dayShort("2027-01-09")).toBe("9 gen");
+  });
+});
+
+describe("colori", () => {
+  const lum = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  it("la sigla si legge su tutti i colori dei turni (contrasto 4,5)", () => {
+    for (const c of COLORS) { const [a, b] = [lum(c), lum(textOn(c))].sort((x, y) => y - x); expect((a + 0.05) / (b + 0.05), c).toBeGreaterThanOrEqual(4.5); }
   });
 });

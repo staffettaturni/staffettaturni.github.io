@@ -23,7 +23,7 @@ export default function ServicesTab({ team }: { team: Team }) {
         <p className="text-sm muted">{hotel ? "I ristoranti dell'hotel. I loro servizi (colazione, pranzo, cena) si creano nella scheda «Servizi»." : "Facoltativi: locali, reparti o postazioni da coprire (es. Ristorante 1, Sala, Cucina)."}</p>
         <button className="btn btn-primary shrink-0" onClick={() => setEdit({ name: "", sort_order: list.length + 1 })}>Aggiungi</button>
       </div>
-      <ErrorText error={services.error} />
+      <ErrorText error={services.error ?? remove.error} />
       {list.length === 0 ? <Empty>{hotel ? "Nessun ristorante." : "Nessun reparto: i turni valgono per tutto il team."}</Empty> : (
         <ul className="list">
           {list.map((s) => (
@@ -38,7 +38,7 @@ export default function ServicesTab({ team }: { team: Team }) {
           <button className="btn btn-primary" disabled={!edit?.name?.trim() || save.isPending} onClick={() => save.mutate()}>Salva</button>
         </>}>
         {edit && <>
-          <Field label="Nome"><input className="input" value={edit.name ?? ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} autoFocus /></Field>
+          <Field label="Nome"><input className="input" maxLength={40} value={edit.name ?? ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} autoFocus /></Field>
           <ErrorText error={save.error} />
         </>}
       </Sheet>

@@ -5,6 +5,7 @@ import { ErrorText, Loading } from "@/components/ui";
 
 function Frame({ step, title, children }: { step?: string; title: string; children: React.ReactNode }) {
   const { profile } = useSession();
+  const [error, setError] = useState<unknown>(null);
   return (
     <div className="mx-auto mt-4 max-w-sm sm:mt-10">
       {step && <p className="text-[13px] font-medium text-signal">{step}</p>}
@@ -12,8 +13,9 @@ function Frame({ step, title, children }: { step?: string; title: string; childr
       {children}
       <p className="mt-8 text-sm muted">
         {profile ? <>Sei entrato come <strong className="text-ink">{profile.email}</strong>. </> : null}
-        <button className="underline" onClick={() => auth.signOut()}>Esci</button>
+        <button className="underline" onClick={() => auth.signOut().catch(setError)}>Esci</button>
       </p>
+      <ErrorText error={error} />
     </div>
   );
 }
@@ -89,7 +91,7 @@ export function MfaVerifyPage() {
   );
 }
 
-export function ChangePasswordForm({ onDone, first }: { onDone: () => void; first?: boolean }) {
+export function ChangePasswordForm({ onDone }: { onDone: () => void }) {
   const [a, setA] = useState("");
   const [b, setB] = useState("");
   const [error, setError] = useState<unknown>(null);
@@ -102,7 +104,7 @@ export function ChangePasswordForm({ onDone, first }: { onDone: () => void; firs
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); save(); }}>
-      <label className="label mt-4" htmlFor="np">{first ? "Nuova password" : "Nuova password"}</label>
+      <label className="label mt-4" htmlFor="np">Nuova password</label>
       <input id="np" className="input" type="password" autoComplete="new-password" value={a} onChange={(e) => setA(e.target.value)} />
       <label className="label mt-3" htmlFor="np2">Ripetila</label>
       <input id="np2" className="input" type="password" autoComplete="new-password" value={b} onChange={(e) => setB(e.target.value)} />
@@ -118,7 +120,7 @@ export function ChangePasswordPage() {
   return (
     <Frame step="Primo accesso" title="Scegli la tua password">
       <p className="mt-2 text-[15px] muted">Quella che hai ricevuto era provvisoria.</p>
-      <ChangePasswordForm first onDone={() => { void refresh(); }} />
+      <ChangePasswordForm onDone={() => { void refresh(); }} />
     </Frame>
   );
 }
@@ -128,5 +130,17 @@ export function BlockedPage({ disabled }: { disabled: boolean }) {
     <Frame title={disabled ? "Accesso disabilitato" : "Account non configurato"}>
       <p className="mt-2 text-[15px] muted">{disabled ? "Il tuo accesso è stato disabilitato. Contatta l'amministratore per ulteriori spiegazioni." : "Questo account non ha un profilo in Staffetta. Chiedi all'amministratore."}</p>
     </Frame>
+  );
+}
+
+export function OfflinePage() {
+  const { refresh } = useSession();
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="mx-auto mt-10 max-w-sm" role="status">
+      <h1 className="h1">Non riesco a collegarmi</h1>
+      <p className="mt-2 text-[15px] muted">Controlla la connessione: appena torna, l'app riparte da sola.</p>
+      <button className="btn btn-primary mt-5" disabled={busy} onClick={() => { setBusy(true); void refresh().finally(() => setBusy(false)); }}>{busy ? "Provo…" : "Riprova"}</button>
+    </div>
   );
 }
