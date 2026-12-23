@@ -6,3 +6,8 @@ coverage
 test-results
 playwright-report
 supabase/.temp/
+
+e2e/.stack.json
+dist-e2e
+test-results
+playwright-report
