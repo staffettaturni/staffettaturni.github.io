@@ -12,7 +12,7 @@ const CAT_TEXT: Record<Category, string> = {
   ricevimento: "Turni di mattina, pomeriggio e notte, un giorno off a settimana, riposo tra un giorno e l'altro.",
   ristorazione: "Pranzo e cena, spezzati solo se servono e uguali per tutti, un giorno off a settimana.",
   farmacia: "Orari liberi per ognuno, a una o due fasce. Ore di contratto a settimana per persona, copertura minima, reperibilità a giro.",
-  generico: "Turni liberi, un turno per persona al giorno, solo i conteggi.",
+  generico: "Turni liberi, un turno per persona al giorno.",
 };
 
 /** Regole di base del team: si impostano una volta e valgono per tutti i piani. */
@@ -35,7 +35,8 @@ export default function RulesTab({ team }: { team: Team }) {
 
       <h2 className="h2 mb-2">Tipo di lavoro</h2>
       <div className="mb-6 rounded-lg border border-line bg-ink/[0.03] px-3 py-3">
-        <span className="block font-medium">{CATEGORY_LABEL[cat]}</span><span className="block text-xs muted">{CAT_TEXT[cat]}</span>
+        <span className="block font-medium">{team.settings?.modello?.nome ?? CATEGORY_LABEL[cat]}</span><span className="block text-xs muted">{CAT_TEXT[cat]}</span>
+        {team.settings?.ciclo && <span className="mt-1 block text-xs muted">Ha una rotazione di {team.settings.ciclo.sequenza.length} giorni che riempie i piani nuovi: si vede e si cambia da un piano, in Strumenti, «Riempi con un ciclo».</span>}
       </div>
 
       {farm && (<>
@@ -67,7 +68,8 @@ export default function RulesTab({ team }: { team: Team }) {
       {fields.rules.length > 0 && <h2 className="h2 mb-2">Regole</h2>}
       <div className="list">
         {fields.rules.includes("copertura") && <Rule on={!!r.copertura} onChange={(v) => set({ copertura: v })} title="Tutti i servizi coperti" text="Ogni servizio aperto deve avere almeno le persone indicate nella scheda Servizi, più quelle in più chieste nelle esigenze." />}
-        {fields.rules.includes("off_settimanale") && <Rule on={!!r.off_settimanale} onChange={(v) => set({ off_settimanale: v })} title="Un giorno off a settimana" text="Si lavora 6 giorni su 7. Le ferie non contano come off." />}
+        {fields.rules.includes("off_settimanale") && <Rule on={!!r.off_settimanale} onChange={(v) => set({ off_settimanale: v })} title={(r.off_giorni ?? 1) === 1 ? "Un giorno off a settimana" : `${r.off_giorni} giorni off a settimana`} text={`Si lavora ${7 - (r.off_giorni ?? 1)} giorni su 7. Le ferie non contano come off.`} />}
+        {fields.rules.includes("solo_minimo") && <Rule on={!!r.solo_minimo} onChange={(v) => set({ solo_minimo: v })} title="Solo le persone che servono" text="La proposta si ferma al minimo di ogni turno e lascia liberi gli altri. Spegni per far lavorare tutti ogni giorno che non è off." />}
         {fields.rules.includes("mezza_giornata") && <Rule on={!!r.mezza_giornata} onChange={(v) => set({ mezza_giornata: v })} title="Mezza giornata prima e dopo l'off" text={`Il giorno prima dell'off si lavora solo di mattina (entro le ${r.cambio_mattina}), il giorno dopo solo dal pomeriggio: così l'off diventa quasi due giorni.`} />}
         {fields.rules.includes("completa_full_time") && <Rule on={!!r.completa_full_time} onChange={(v) => set({ completa_full_time: v })} title="I full time fanno tutti i loro servizi" text={`Ogni full time fa ${r.servizi_full} servizi al giorno anche dove il minimo è già coperto; se serve uno spezzato per arrivarci, lo fa. Spegni per lasciare un servizio solo dove basta così.`} />}
         {fields.rules.includes("spezzati") && <Rule on={!!r.spezzati} onChange={(v) => set({ spezzati: v })} title="Spezzati solo se servono, uguali per tutti" text="La proposta evita gli spezzati; se non se ne può fare a meno li divide in modo uguale tra i full time, nella settimana e su tutto il periodo." />}
@@ -83,6 +85,7 @@ export default function RulesTab({ team }: { team: Team }) {
 
       {fields.params.length > 0 && <h2 className="h2 mb-2 mt-6">Parametri</h2>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {fields.params.includes("off_giorni") && r.off_settimanale && <Field label="Giorni off a settimana"><input type="number" min={1} max={6} className="input" value={r.off_giorni ?? 1} onChange={(e) => set({ off_giorni: Math.min(6, Math.max(1, Math.round(Number(e.target.value)) || 1)) })} /></Field>}
         {fields.params.includes("cambio_mattina") && <Field label="Cambio mattina/pomeriggio"><input type="time" className="input" value={r.cambio_mattina} onChange={(e) => set({ cambio_mattina: e.target.value })} /></Field>}
         {fields.params.includes("pausa_spezzato") && <Field label="Pausa che fa spezzato" hint="ore"><input type="number" min={1} max={8} step={0.5} className="input" value={r.pausa_spezzato} onChange={(e) => set({ pausa_spezzato: Number(e.target.value) })} /></Field>}
         {fields.params.includes("servizi_full") && <Field label="Servizi al giorno full time"><input type="number" min={1} max={4} className="input" value={r.servizi_full} onChange={(e) => set({ servizi_full: Number(e.target.value) })} /></Field>}

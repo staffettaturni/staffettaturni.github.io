@@ -10,7 +10,7 @@ const POINTS = [
   ["Gli errori saltano all'occhio", "Un servizio scoperto o un riposo saltato si colora subito, prima che se ne accorga la sala."],
   ["Un link, ed è arrivato", "Pubblichi e ciascuno vede i suoi turni sul telefono. Niente foto di fogli nelle chat."],
   ["Accessi sotto controllo", "Si entra solo su invito. Chi pianifica conferma l'accesso anche con un codice sul telefono."],
-  ["Nato per le sale, vale ovunque", "Hotel e ristoranti sono il primo pacchetto. Ogni squadra che lavora a turni ci sta dentro."],
+  ["Il tuo lavoro è già pronto", "Decine di modelli: ospedali, forze dell'ordine, fabbriche, negozi, hotel, assistenza. Metti le persone e parti."],
 ];
 
 function ContactForm() {

@@ -21,12 +21,12 @@ export const RULES_BY_CATEGORY: Record<string, TeamRules> = {
   generico: GENERIC_RULES,
 };
 /** Quali regole ha senso mostrare per ogni categoria (le altre restano spente). */
-export const RULE_FIELDS: Record<string, { rules: ("copertura" | "off_settimanale" | "mezza_giornata" | "spezzati" | "completa_full_time")[]; params: ("cambio_mattina" | "pausa_spezzato" | "servizi_full" | "servizi_part")[] }> = {
+export const RULE_FIELDS: Record<string, { rules: ("copertura" | "off_settimanale" | "solo_minimo" | "mezza_giornata" | "spezzati" | "completa_full_time")[]; params: ("off_giorni" | "cambio_mattina" | "pausa_spezzato" | "servizi_full" | "servizi_part")[] }> = {
   hotel_ristoranti: { rules: ["copertura", "off_settimanale", "mezza_giornata", "spezzati"], params: ["cambio_mattina", "pausa_spezzato", "servizi_full", "servizi_part"] },
-  ricevimento: { rules: ["copertura", "off_settimanale"], params: [] },
-  ristorazione: { rules: ["copertura", "off_settimanale", "spezzati"], params: ["pausa_spezzato"] },
+  ricevimento: { rules: ["copertura", "off_settimanale", "solo_minimo"], params: ["off_giorni"] },
+  ristorazione: { rules: ["copertura", "off_settimanale", "solo_minimo", "spezzati"], params: ["off_giorni", "pausa_spezzato"] },
   farmacia: { rules: [], params: [] },
-  generico: { rules: ["copertura"], params: [] },
+  generico: { rules: ["copertura", "off_settimanale", "solo_minimo"], params: ["off_giorni"] },
 };
 export function rulesFor(category: string | undefined, saved?: Partial<TeamRules>): TeamRules {
   return { ...(RULES_BY_CATEGORY[category ?? "generico"] ?? GENERIC_RULES), ...(saved ?? {}) };
@@ -201,8 +201,10 @@ export function check(c: Ctx, assignments: Assignment[]): Issue[] {
       const worked = w.filter((d) => (byPD.get(`${p.id}|${d}`) ?? []).some((s) => s.counts_as_work));
       const ferie = w.filter((d) => ix.personDay.get(`${p.id}|${d}`)?.ferie).length;
       if (r.off_settimanale && w.length === 7) {
-        if (worked.length === 7) out.push({ level: "errore", day: w[0], person_id: p.id, text: `${name} non ha il giorno off nella settimana del ${short(w[0])}` });
-        else if (7 - worked.length - ferie > 1) out.push({ level: "avviso", day: w[0], person_id: p.id, text: `${name} ha ${7 - worked.length - ferie} giorni liberi nella settimana del ${short(w[0])}` });
+        const off = r.off_giorni ?? 1, free = 7 - worked.length;
+        if (free === 0) out.push({ level: "errore", day: w[0], person_id: p.id, text: `${name} non ha il giorno off nella settimana del ${short(w[0])}` });
+        else if (free < off) out.push({ level: "errore", day: w[0], person_id: p.id, text: `${name} ha ${free === 1 ? "un solo giorno libero" : `solo ${free} giorni liberi`} nella settimana del ${short(w[0])}: ne servono ${off}` });
+        else if (!r.solo_minimo && free - ferie > off) out.push({ level: "avviso", day: w[0], person_id: p.id, text: `${name} ha ${free - ferie} giorni liberi nella settimana del ${short(w[0])}` });
       }
       if (r.mezza_giornata) for (const d of w) {
         const pd = ix.personDay.get(`${p.id}|${d}`);
@@ -358,14 +360,15 @@ function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): P
       const offCount = new Map<string, number>(w.map((d) => [d, 0]));
       const demand = new Map(w.map((d) => [d, slots.reduce((n, s) => n + ix.need(d, s), 0)]));
       const order = [...c.people].sort(() => (noise ? rand() - 0.5 : 0));
-      for (const p of order) {
-        const asked = w.find((d) => ix.personDay.get(`${p.id}|${d}`)?.off || (fixedOff.has(`${p.id}|${d}`) && !has(p.id, d)));
+      for (const p of order) for (let k = 0; k < (r.off_giorni ?? 1); k++) {
+        const asked = w.find((d) => !offDays.has(`${p.id}|${d}`) && (ix.personDay.get(`${p.id}|${d}`)?.off || (fixedOff.has(`${p.id}|${d}`) && !has(p.id, d))));
         if (asked) { offDays.add(`${p.id}|${asked}`); offCount.set(asked, offCount.get(asked)! + 1); continue; }
-        const cands = w.filter((d) => !has(p.id, d) && !fixedPeople.has(`${p.id}|${d}`) && !ix.personDay.get(`${p.id}|${d}`)?.ferie);
+        const cands = w.filter((d) => !offDays.has(`${p.id}|${d}`) && !has(p.id, d) && !fixedPeople.has(`${p.id}|${d}`) && !ix.personDay.get(`${p.id}|${d}`)?.ferie);
         if (cands.length === 0) continue;
         const cost = (d: string) => {
           const pd = ix.personDay.get(`${p.id}|${d}`)!;
           let v = offCount.get(d)! * 10 + demand.get(d)! * 0.5;
+          if (!slots.some((s) => ix.open(d, s))) v -= 1000; // tutto chiuso: quel giorno è libero comunque
           if (pd.part === "nessuna") v -= 30; // non disponibile: meglio che sia l'off
           // la mezza giornata prima e dopo deve essere possibile
           const prev = ix.personDay.get(`${p.id}|${addDays(d, -1)}`)?.part;
@@ -419,6 +422,11 @@ function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): P
     // così restano libere più persone per gli altri servizi e servono meno spezzati
     if (cur.length > 0 && !isSplitDay([...cur, s], r)) v -= 14;
     v += load(p.id, d) * 1.5;
+    if (r.solo_minimo) {
+      // chi ha margine tra le persone: si evita già qui la chiusura seguita dall'apertura
+      const rest = restBetween(day.get(`${p.id}|${addDays(d, -1)}`) ?? [], [s]);
+      if (rest !== null && rest < (r.riposo_ore ?? 0) * 60) v += 50;
+    }
     return v + rand() * 8 * noise;
   };
 
@@ -442,7 +450,7 @@ function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): P
       }
     }
     // chi deve lavorare e non ha servizi ne riceve uno; i full time arrivano al loro numero senza spezzati
-    for (const p of [...c.people].sort(() => (rnd ? rand() - 0.5 : 0))) {
+    if (!r.solo_minimo) for (const p of [...c.people].sort(() => (rnd ? rand() - 0.5 : 0))) {
       if (allowed(p, d) === "nessuna") continue;
       for (let round = 0; round < cap(p); round++) {
         const cur = day.get(`${p.id}|${d}`) ?? [];

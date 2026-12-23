@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import clsx from "clsx";
-import type { Assignment, Plan } from "@/types";
+import type { Assignment, Plan, Team } from "@/types";
 import {
   archivePlan, getPlan, listAssignments, listPeople, listPlans, listRequests, listServices, listShiftTypes,
-  listMemberRequests, listMemberships, listTeams, lastVersions, publishPlan, setCells, setFarmaciaCells, updatePlan, type CellWrite, type FarmaciaWrite,
+  listMemberRequests, listMemberships, listTeams, lastVersions, publishPlan, saveTeamSettings, setCells, setFarmaciaCells, updatePlan, type CellWrite, type FarmaciaWrite,
 } from "@/data/api";
 import { buildIndex, check as checkRules, findSingles, fitsPart, rulesFor, splitSpread, weeksOf, type Ctx } from "@/lib/rules";
 import { SinglesSheet } from "./plan/SinglesSheet";
@@ -31,6 +31,7 @@ export default function PlanEditorPage() {
   const { teamId = "", planId = "" } = useParams();
   const qc = useQueryClient();
   const nav = useNavigate();
+  const loc = useLocation();
   const plan = useQuery({ queryKey: ["plan", planId], queryFn: () => getPlan(planId) });
   const people = useQuery({ queryKey: ["people", teamId], queryFn: () => listPeople(teamId) });
   const types = useQuery({ queryKey: ["shiftTypes", teamId], queryFn: () => listShiftTypes(teamId) });
@@ -194,6 +195,7 @@ export default function PlanEditorPage() {
         </div>
       )}
       <ErrorText error={write.error ?? writeFarm.error} />
+      {(loc.state as { vuoto?: boolean } | null)?.vuoto && list.length === 0 && <ErrorText error="Il piano è stato creato, ma la rotazione non è stata scritta: riprova da Strumenti, «Riempi con un ciclo»." />}
 
       {visiblePeople.length === 0 ? (
         <Empty>Prima aggiungi le persone nella scheda <Link className="underline" to={`/team/${teamId}?tab=persone`}>Persone</Link> del team.</Empty>
@@ -287,7 +289,7 @@ export default function PlanEditorPage() {
       {farm && fctx && <FarmaciaProposeSheet open={panel === "proponi"} onClose={() => setPanel(null)} ctx={fctx} current={list} types={st}
         onApply={(cells) => { writeFarm.mutate(cells.map((c) => ({ person_id: c.person_id, day: c.day, blocks: c.blocks, onCall: c.onCall, kind: c.kind }))); setPanel(null); }} />}
       <RequestsSheet open={panel === "esigenze"} onClose={() => setPanel(null)} plan={p} people={people.data ?? []} slots={st} venues={sv} requests={requests.data ?? []} hotel={hotel} farmacia={farm} reperibilita={fset.reperibilita} weeks={weeksOf(days)} memberRequests={accepted} />
-      {!farm && ctx && <ProposeSheet open={panel === "proponi"} onClose={() => setPanel(null)} ctx={ctx} current={list} onApply={async (cells) => {
+      {!farm && ctx && <ProposeSheet open={panel === "proponi"} onClose={() => setPanel(null)} onCycle={team?.settings?.ciclo ? () => setPanel("ciclo") : undefined} ctx={ctx} current={list} onApply={async (cells) => {
         setPanel(null);
         await write.mutateAsync(cells);
         const fresh = await assignments.refetch();
@@ -297,7 +299,7 @@ export default function PlanEditorPage() {
         onSaved={() => Promise.all([assignments.refetch(), requests.refetch()])} />
       <ControlSheet open={panel === "controllo"} onClose={() => setPanel(null)} issues={issues} />
 
-      <CycleSheet open={panel === "ciclo"} onClose={() => setPanel(null)} plan={p} people={people.data ?? []} types={st} services={sv}
+      <CycleSheet team={team} open={panel === "ciclo"} onClose={() => setPanel(null)} plan={p} people={people.data ?? []} types={st} services={sv}
         onApply={(cells) => { write.mutate(cells); setPanel(null); }} />
       <CopySheet open={panel === "copia"} onClose={() => setPanel(null)} plan={p} current={list} people={people.data ?? []} types={st} services={sv}
         onApply={(cells) => { write.mutate(cells); setPanel(null); }} />
@@ -329,11 +331,22 @@ function DayPanel({ days, day, setDay, children }: { days: string[]; day: string
 
 type Cell = CellWrite;
 
-function CycleSheet({ open, onClose, plan, people, types, services, onApply }: {
-  open: boolean; onClose: () => void; plan: Plan; people: { id: string; first_name: string; last_name: string | null }[];
+function CycleSheet({ team, open, onClose, plan, people, types, services, onApply }: {
+  team?: Team;  open: boolean; onClose: () => void; plan: Plan; people: { id: string; first_name: string; last_name: string | null }[];
   types: { id: string; code: string; color: string; name: string }[]; services: { id: string; name: string }[]; onApply: (c: Cell[]) => void;
 }) {
-  const [seq, setSeq] = useState<(string | null)[]>([]);
+  const qc = useQueryClient();
+  // si parte dalla rotazione del team, se c'è; appena la si tocca diventa una rotazione nuova
+  const [own, setSeq] = useState<(string | null)[] | null>(null);
+  const [keep, setKeep] = useState(false);
+  const known = new Set(types.map((t) => t.id));
+  const ciclo = team?.settings?.ciclo;
+  const mine = !own && !!ciclo;
+  const seq = own ?? (ciclo?.sequenza ?? []).map((id) => (id && known.has(id) ? id : null));
+  const remember = useMutation({
+    mutationFn: () => saveTeamSettings(team!.id, { settings: { ...(team!.settings ?? {}), ciclo: { sequenza: seq, passo: sh, inizio: from } } }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["teams"] }); setSeq(null); setShift(null); setKeep(false); },
+  });
   const [chosen, setChosen] = useState<Set<string> | null>(null);
   const [shift, setShift] = useState<number | null>(null);
   const [from, setFrom] = useState(plan.start_date);
@@ -341,23 +354,28 @@ function CycleSheet({ open, onClose, plan, people, types, services, onApply }: {
   const [service, setService] = useState<string | null>(null);
   const sel = chosen ?? new Set(people.map((p) => p.id));
   const ids = people.filter((p) => sel.has(p.id)).map((p) => p.id);
-  const sh = shift ?? suggestedShift(seq.length, ids.length);
+  const sh = shift ?? (ciclo && mine ? ciclo.passo : suggestedShift(seq.length, ids.length));
   const map = new Map(types.map((t) => [t.id, t]));
 
   function apply() {
-    const filled = fillCycle({ sequence: seq, personIds: ids, start: from, end: to, shift: sh, serviceId: service });
+    const filled = fillCycle({ sequence: seq, personIds: ids, start: from, end: to, shift: sh, serviceId: service,
+      // la rotazione del team prosegue da un piano all'altro e ognuno tiene il suo posto anche se si riempie solo per qualcuno
+      ...(ciclo && mine ? { offset: daysBetween(ciclo.inizio, from) } : {}),
+      ...(mine || keep ? { positions: ids.map((id) => people.findIndex((p) => p.id === id)) } : {}) });
     const byCell = new Map(filled.map((a) => [cellKey(a.person_id, a.day), a]));
     const cells: Cell[] = [];
     for (const d of eachDay(from, to)) for (const pid of ids) {
       const a = byCell.get(cellKey(pid, d));
       cells.push({ person_id: pid, day: d, shift_type_ids: a ? [a.shift_type_id] : [], service_id: a?.service_id ?? null });
     }
-    onApply(cells);
+    if (keep && !mine) remember.mutate(undefined, { onSuccess: () => onApply(cells) });
+    else onApply(cells);
   }
 
   return (
     <Sheet open={open} onClose={onClose} title="Riempi con un ciclo" wide
-      footer={<><button className="btn" onClick={onClose}>Annulla</button><button className="btn btn-primary" disabled={seq.length === 0 || ids.length === 0 || !validRange(from, to, plan.start_date, plan.end_date)} onClick={apply}>Riempi</button></>}>
+      footer={<><button className="btn" onClick={onClose}>Annulla</button><button className="btn btn-primary" disabled={seq.length === 0 || ids.length === 0 || remember.isPending || !validRange(from, to, plan.start_date, plan.end_date)} onClick={apply}>Riempi</button></>}>
+      {mine && <p className="note mb-3">Questa è la rotazione del team: prosegue da un piano all'altro. Se la cambi puoi tenerla anche per i prossimi piani.</p>}
       <p className="mb-3 text-sm muted">Componi la sequenza che si ripete, per esempio M M P P N N e quattro riposi. Ogni persona parte sfasata rispetto alla precedente.</p>
       <span className="label">Sequenza ({seq.length} giorni)</span>
       <div className="mb-2 flex min-h-[2.75rem] flex-wrap items-center gap-1 rounded-md border border-line p-2">
@@ -373,6 +391,8 @@ function CycleSheet({ open, onClose, plan, people, types, services, onApply }: {
         ))}
         <button className="btn h-8 px-2" onClick={() => setSeq([...seq, null])}>Vuoto</button>
         <button className="btn btn-ghost h-8 px-2" disabled={seq.length === 0} onClick={() => setSeq(seq.slice(0, -1))}>Togli l'ultimo</button>
+        <button className="btn btn-ghost h-8 px-2" disabled={seq.length === 0} onClick={() => { setSeq([]); setShift(null); }}>Svuota la sequenza</button>
+        {own && ciclo && <button className="btn btn-ghost h-8 px-2" onClick={() => { setSeq(null); setShift(null); setKeep(false); }}>Torna a quella del team</button>}
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Field label="Dal"><input type="date" className="input" min={plan.start_date} max={plan.end_date} value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
@@ -397,6 +417,12 @@ function CycleSheet({ open, onClose, plan, people, types, services, onApply }: {
           </label>
         ))}
       </div>
+      {team && !mine && seq.length > 0 && (
+        <label className="mb-3 flex cursor-pointer items-center gap-2 text-sm">
+          <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Tieni questa rotazione anche per i prossimi piani
+        </label>
+      )}
+      <ErrorText error={remember.error} />
       <p className="text-xs muted">Le caselle delle persone scelte, nel periodo indicato, vengono sostituite. Si può sempre ritoccare a mano.</p>
     </Sheet>
   );

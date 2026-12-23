@@ -1,7 +1,8 @@
 // Unico punto di accesso ai dati: i componenti non usano Supabase direttamente.
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./client";
-import type { AppNotification, Assignment, MemberRequest, MemberRequestKind, Person, Plan, PlanRequest, PlanVersion, Service, ShiftType, Team, MyInvite, TeamInvite } from "@/types";
+import { INIZIO_CICLI, riempiConCiclo, type Modello } from "@/lib/modelli";
+import type { AppNotification, Assignment, Ciclo, MemberRequest, MemberRequestKind, Person, Plan, PlanRequest, PlanVersion, Service, ShiftType, Team, MyInvite, TeamInvite } from "@/types";
 
 export type { Session };
 
@@ -172,8 +173,10 @@ export async function deleteContactRequest(id: string) {
   check(await supabase.from("contact_requests").delete().eq("id", id));
 }
 
-export async function createTeam(name: string, preset: string): Promise<string> {
-  return check(await supabase.rpc("create_team_checked", { p_name: name, p_preset: preset })) as string;
+/** Il team nasce dal modello con le sue persone: tutto insieme o niente. */
+export async function createTeam(name: string, m: Modello, people: { first_name: string; last_name: string | null }[]): Promise<string> {
+  const modello = { id: m.id, nome: m.nome, categoria: m.categoria, regole: m.regole, reparti: m.reparti, turni: m.turni, ciclo: m.ciclo && { ...m.ciclo, inizio: INIZIO_CICLI } };
+  return check(await supabase.rpc("create_team_from_template", { p_name: name, p_template: modello, p_people: people })) as string;
 }
 
 export async function renameTeam(id: string, name: string) {
@@ -324,6 +327,14 @@ export async function setCells(plan: Plan, cells: CellWrite[]) {
       ...(c.third?.shift_type_id === id ? { note: c.third.note.slice(0, 200) } : {}),
     })),
   })));
+}
+
+/** Riempie un piano appena creato con la rotazione del team; i turni tolti nel frattempo restano caselle vuote. */
+export async function fillWithTeamCycle(teamId: string, planId: string, ciclo: Ciclo, start: string, end: string) {
+  const [people, types] = await Promise.all([listPeople(teamId), listShiftTypes(teamId)]);
+  const alive = new Set(types.map((t) => t.id));
+  await writeCells(planId, riempiConCiclo(ciclo, people, start, end).filter((a) => alive.has(a.shift_type_id))
+    .map((a) => ({ person_id: a.person_id, day: a.day, shifts: [{ shift_type_id: a.shift_type_id, service_id: null }] })));
 }
 
 /** Farmacia: ogni casella diventa un turno a orario libero (uno o due blocchi), la reperibilità, il riposo o le ferie. */

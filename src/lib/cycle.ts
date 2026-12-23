@@ -14,6 +14,8 @@ export function fillCycle(opts: {
   shift: number;
   offset?: number;
   serviceId?: string | null;
+  /** posizione di ogni persona nella rotazione, se non sono tutte quelle del team */
+  positions?: number[];
 }): Assignment[] {
   const { sequence, personIds, start, end, shift } = opts;
   const n = sequence.length;
@@ -21,7 +23,7 @@ export function fillCycle(opts: {
   const out: Assignment[] = [];
   eachDay(start, end).forEach((day, d) => {
     personIds.forEach((pid, i) => {
-      const idx = (((d + (opts.offset ?? 0) + i * shift) % n) + n) % n;
+      const idx = (((d + (opts.offset ?? 0) + (opts.positions?.[i] ?? i) * shift) % n) + n) % n;
       const st = sequence[idx];
       if (st) out.push({ person_id: pid, day, shift_type_id: st, service_id: opts.serviceId ?? null });
     });

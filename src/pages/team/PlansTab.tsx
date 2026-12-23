@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import type { Team } from "@/types";
-import { createPlan, listPlans } from "@/data/api";
+import { createPlan, fillWithTeamCycle, listPeople, listPlans } from "@/data/api";
 import { addDays, daysBetween, dayShort, monthName, monthRange, parseDay, todayRome, validRange, weekRange } from "@/lib/dates";
 import { Empty, ErrorText, Field, Loading, Sheet } from "@/components/ui";
 import PublishedTab from "./PublishedTab";
@@ -18,6 +18,10 @@ export default function PlansTab({ team }: { team: Team }) {
   const [start, setStart] = useState(next);
   const [end, setEnd] = useState(monthRange(next)[1]);
   const [name, setName] = useState("");
+  const ciclo = team.settings?.ciclo;
+  const people = useQuery({ queryKey: ["people", team.id], queryFn: () => listPeople(team.id), enabled: !!ciclo });
+  const [fill, setFill] = useState(true);
+  const canFill = !!ciclo && (people.data ?? []).length > 0;
 
   const range = (): [string, string] => kind === "mese" ? monthRange(start) : kind === "settimana" ? weekRange(start) : [start, end];
   const ok = validRange(...range()) && daysBetween(...range()) <= 92;
@@ -27,8 +31,15 @@ export default function PlansTab({ team }: { team: Team }) {
     return `${dayShort(s)} - ${dayShort(e)}`;
   };
   const create = useMutation({
-    mutationFn: () => { const [s, e] = range(); return createPlan({ team_id: team.id, name: name.trim() || autoName(), start_date: s, end_date: e }); },
-    onSuccess: (id) => { qc.invalidateQueries({ queryKey: ["plans", team.id] }); setOpen(false); nav(`/team/${team.id}/piano/${id}`); },
+    mutationFn: async () => {
+      const [s, e] = range();
+      const id = await createPlan({ team_id: team.id, name: name.trim() || autoName(), start_date: s, end_date: e });
+      // il piano c'è già: se la rotazione non si scrive si apre vuoto e si riempie da Strumenti
+      let filled = true;
+      if (canFill && fill) try { await fillWithTeamCycle(team.id, id, ciclo, s, e); } catch { filled = false; }
+      return { id, filled };
+    },
+    onSuccess: ({ id, filled }) => { qc.invalidateQueries({ queryKey: ["plans", team.id] }); setOpen(false); nav(`/team/${team.id}/piano/${id}`, { state: filled ? null : { vuoto: true } }); },
   });
 
   if (plans.isLoading) return <Loading />;
@@ -73,6 +84,13 @@ export default function PlansTab({ team }: { team: Team }) {
           <Field label="Data di fine"><input type="date" className="input" value={range()[1]} readOnly tabIndex={-1} /></Field>
         </>)}
         <Field label="Nome (facoltativo)"><input className="input" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder={autoName()} /></Field>
+        {canFill && (
+          <label className="mb-3 flex cursor-pointer gap-3 rounded-md border border-line px-3 py-2.5">
+            <input type="checkbox" className="mt-1" checked={fill} onChange={(e) => setFill(e.target.checked)} />
+            <span><span className="block text-sm font-medium">Riempi subito con la rotazione del team</span><span className="block text-xs muted">Prosegue da dove arriva il piano prima. Poi puoi cambiare ogni casella.</span></span>
+          </label>
+        )}
+        {ciclo && people.isSuccess && !canFill && <p className="mb-3 text-xs muted">Il team ha una rotazione pronta: aggiungi le persone nella scheda Persone e il piano si riempie da solo.</p>}
         <ErrorText error={create.error} />
       </Sheet>
     </div>

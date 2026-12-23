@@ -33,7 +33,7 @@ for (const tema of ["light", "dark"] as const) {
     const e = errori(page);
     await page.emulateMedia({ colorScheme: tema, reducedMotion: "reduce" });
     await apri(page, sa);
-    for (const via of ["/", "/account", "/notifiche", "/admin", ...["piani", "persone", "turni", "regole", "richieste", "storico"].map((t) => `/team/${s.id}?tab=${t}`), `/team/${f.id}?tab=regole`, `/team/${s.id}/piano/${p}`, `/team/${f.id}/piano/${pf}`]) {
+    for (const via of ["/", "/nuovo", "/nuovo/polizia", "/nuovo/autobus", "/nuovo/supermercato", "/account", "/notifiche", "/admin", ...["piani", "persone", "turni", "regole", "richieste", "storico"].map((t) => `/team/${s.id}?tab=${t}`), `/team/${f.id}?tab=regole`, `/team/${s.id}/piano/${p}`, `/team/${f.id}/piano/${pf}`]) {
       await page.goto(`/#${via}`);
       await pulita(page, via);
     }

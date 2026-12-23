@@ -197,7 +197,8 @@ export function RequestsSheet({ open, onClose, plan, people, slots, venues, requ
 }
 
 /** Proposta automatica dei turni. */
-export function ProposeSheet({ open, onClose, ctx, current, onApply }: {
+export function ProposeSheet({ open, onClose, ctx, current, onApply, onCycle }: {
+  onCycle?: () => void;
   open: boolean; onClose: () => void; ctx: Ctx; current: Assignment[]; onApply: (cells: CellWrite[]) => void;
 }) {
   const [mode, setMode] = useState<"vuote" | "tutto">("vuote");
@@ -249,9 +250,10 @@ export function ProposeSheet({ open, onClose, ctx, current, onApply }: {
       footer={res ? <><button className="btn" onClick={() => setRes(null)}>Non usarla</button><button className="btn btn-primary" onClick={apply}>Usa questa proposta</button></>
         : <><button className="btn" onClick={onClose}>Annulla</button><button className="btn btn-primary" disabled={busy || noRules || ctx.people.length === 0} onClick={run}>{busy ? "Sto preparando…" : "Prepara la proposta"}</button></>}>
       {noRules ? (
-        <Empty>Per proporre i turni serve sapere quante persone vuole ogni servizio: impostalo nella scheda Servizi del team.</Empty>
+        <Empty>Per proporre i turni serve sapere quante persone vuole ogni servizio: impostalo in ogni turno, nella scheda Turni o Servizi del team.</Empty>
       ) : !res ? (
         <>
+          {onCycle && <div className="note mb-3">Questo team ha una rotazione fissa: per seguirla usa quella, la proposta serve a coprire i buchi. <button className="underline" onClick={onCycle}>Riempi con la rotazione</button></div>}
           <p className="mb-3 text-sm muted">Riempio il piano seguendo le regole del team, le schede delle persone e le esigenze inserite. Provo migliaia di combinazioni e ti mostro la migliore che trovo: prima la copertura, poi il riposo prima e dopo l'off, poi meno spezzati e divisi in modo uguale. Con gli stessi dati la proposta è sempre la stessa: per averne una diversa cambia le esigenze o le regole. Poi puoi ritoccare tutto a mano; niente è pubblicato finché non premi Pubblica.</p>
           <div className="space-y-2">
             {([["vuote", "Tieni i turni già messi e riempi il resto"], ["tutto", "Rifai tutto il piano da capo"]] as const).map(([v, l]) => (

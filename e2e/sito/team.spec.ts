@@ -4,18 +4,19 @@ import { aggiungiMembro, anonimo, apri, creaPiano, creaTeam, creaUtente, finestr
 test("nuovo team per ogni tipo di lavoro, poi si rinomina", async ({ page }) => {
   const u = await creaUtente({ planner: true, max_teams: 10 });
   const tipi: [string, string, string[]][] = [
-    ["Hostess", "Servizi", []], ["Ricevimento", "Turni", ["Mattina", "Pomeriggio", "Notte"]], ["Ristorazione", "Turni", ["Pranzo", "Cena", "Spezzato"]],
-    ["7 giorni su 7, 24 ore", "Turni", ["Mattina", "Notte", "Reperibilità"]], ["Negozio", "Turni", ["Apertura", "Chiusura"]], ["Da zero", "Turni", ["Riposo"]],
+    ["Hotel con più ristoranti", "Servizi", []], ["Ricevimento", "Turni", ["Mattina", "Pomeriggio", "Notte"]], ["Ristorante", "Turni", ["Pranzo", "Cena", "Spezzato"]],
+    ["Service desk 24 ore su 24", "Turni", ["Mattina", "Notte", "Reperibilità"]], ["Negozio", "Turni", ["Apertura", "Chiusura"]], ["Da zero", "Turni", ["Riposo"]],
   ];
   await apri(page, u);
   for (const [tipo, scheda, turni] of tipi) {
     await page.goto("/#/");
-    await page.getByRole("button", { name: "Nuovo team" }).click();
-    const f = finestra(page, "Nuovo team"), nome = `T ${sigla()}`;
-    await expect(f.getByRole("button", { name: "Crea" })).toBeDisabled();
-    await f.getByLabel("Nome del team").fill(nome);
-    await f.getByRole("radio", { name: new RegExp(`^${tipo}`) }).check();
-    await f.getByRole("button", { name: "Crea" }).click();
+    await page.getByRole("link", { name: "Nuovo team" }).click();
+    const nome = `T ${sigla()}`;
+    await page.getByRole("link", { name: new RegExp(`^${tipo}`) }).first().click();
+    await expect(page.getByRole("heading", { name: tipo, exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Crea il team" })).toBeDisabled();
+    await page.getByLabel("Nome del team").fill(nome);
+    await page.getByRole("button", { name: "Crea il team" }).click();
     await expect(page.getByRole("heading", { name: nome })).toBeVisible();
     await page.getByRole("tab", { name: scheda, exact: true }).click();
     for (const t of turni) await expect(page.getByRole("button", { name: new RegExp(t) }).first()).toBeVisible();
@@ -30,14 +31,13 @@ test("si vedono solo i tipi di calendario concessi e il limite si spiega", async
   const u = await creaUtente({ planner: true, max_teams: 1, categories: ["farmacia"] });
   await apri(page, u);
   for (const giro of [1, 2]) {
-    await page.goto("/#/");
-    await page.getByRole("button", { name: "Nuovo team" }).click();
-    const f = finestra(page, "Nuovo team");
-    await expect(f.getByRole("radio")).toHaveCount(1);
-    await f.getByLabel("Nome del team").fill(`F ${giro}`);
-    await f.getByRole("button", { name: "Crea" }).click();
+    await page.goto("/#/nuovo");
+    await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(1);
+    await page.getByRole("link", { name: /^Farmacia/ }).click();
+    await page.getByLabel("Nome del team").fill(`F ${giro}`);
+    await page.getByRole("button", { name: "Crea il team" }).click();
     if (giro === 1) await expect(page.getByRole("heading", { name: "F 1" })).toBeVisible();
-    else await expect(f.getByRole("alert")).toContainText("limite di calendari");
+    else await expect(page.getByRole("alert")).toContainText("limite di calendari");
   }
 });
 

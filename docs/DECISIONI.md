@@ -103,3 +103,10 @@ La proposta mette al primo posto la vita delle persone, ma sempre dopo la copert
 - Rosso e grigio appena più scuri, e testo scuro sul rosso nel tema scuro, per arrivare al contrasto WCAG AA.
 - La CI usa gli stessi programmi di Supabase a versione fissa, senza Docker. Le action sono fissate al commit. Si pubblica solo se passa tutto.
 - «Aggiungi un account esistente» è diventato un invito da accettare (deciso da Filippo il 23/12, migrazione 0021). L'invito vale 14 giorni, si vede nella pagina iniziale e nelle notifiche. Il planner legge la stessa risposta che l'account esista o no. L'amministratore può ancora assegnare i team direttamente da Utenti.
+
+## D-28 · Modelli di calendario (24/12/2026)
+- «Nuovo team» apre un catalogo di 89 modelli per settore, con ricerca, anteprima dei turni ed elenco di persone da incollare (richiesta di Filippo del 23/12). Dettagli in `docs/MODELLI.md`.
+- Il catalogo sta nel codice, non nel database: è uguale per tutti, si prova a ogni pubblicazione e si estende senza migrazioni. Il database controlla permessi, limiti e forma (migrazione 0022); team, turni e persone nascono insieme o non nascono.
+- La rotazione è del team e parte da una data fissa: ogni piano nuovo si riempie da solo e prosegue da quello prima. Si può togliere la spunta, e cambiarla da Strumenti.
+- Regole nuove per i calendari liberi: giorni off a settimana e «solo le persone che servono». I team esistenti non cambiano.
+- `create_team_checked` resta per chi ha il sito già aperto durante la pubblicazione.

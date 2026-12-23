@@ -4,7 +4,7 @@ Turni del team, semplici da fare e da condividere.
 
 Staffetta è per chi organizza i turni di un team piccolo (5-30 persone) che lavora per fasce orarie, anche 7 giorni su 7 e 24 ore su 24: service desk, ristoranti, negozi, reparti.
 
-- **Planner:** crea il team da un modello (7x24 a tre turni, pranzo e cena, negozio), aggiunge le persone, riempie il mese toccando le caselle o ripetendo un ciclo, vede quante persone ci sono in ogni turno, pubblica.
+- **Planner:** crea il team da un catalogo di modelli (forze dell'ordine, sanità, trasporti, fabbriche, negozi, hotel, uffici, scuole), aggiunge le persone, riempie il mese toccando le caselle o ripetendo un ciclo, vede quante persone ci sono in ogni turno, pubblica.
 - **Membri:** vedono i propri turni e il piano del team, e li aggiungono al calendario.
 - **Si entra solo su invito:** nessun link pubblico ai turni; chi pianifica usa anche un codice dell'app Authenticator.
 - **I dati non si cancellano mai:** «elimina» archivia, le versioni pubblicate non si modificano, ogni modifica resta nel registro.

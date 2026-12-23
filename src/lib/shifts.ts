@@ -45,7 +45,7 @@ export function isNight(st: ShiftType): boolean {
   const check = (a: string | null, b: string | null) => {
     if (!a || !b) return false;
     const s = hhmm(a), e = hhmm(b);
-    if (e <= s) return true; // passa la mezzanotte
+    if (e <= s) return e > "00:00" || s < "05:00"; // passa la mezzanotte (chi finisce a mezzanotte in punto fa sera, non notte)
     return s < "05:00";
   };
   return check(st.start_time, st.end_time) || check(st.start_time2, st.end_time2);

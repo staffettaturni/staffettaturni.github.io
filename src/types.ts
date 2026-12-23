@@ -18,9 +18,14 @@ export interface TeamRules {
   servizi_part: number;        // servizi al giorno di un part time
   completa_full_time?: boolean; // un full time fa tutti i suoi servizi, anche con uno spezzato e anche dove il minimo è già coperto
   riposo_ore: number;          // ore di riposo tra un giorno e il successivo (0 = non conta)
+  off_giorni?: number;         // giorni liberi a settimana chiesti da off_settimanale (di base 1)
+  solo_minimo?: boolean;       // la proposta mette solo le persone che servono; più giorni liberi non sono un problema
 }
 
-export interface TeamSettings { rules?: Partial<TeamRules>; farmacia?: Partial<import("@/lib/farmacia").FarmaciaSettings> }
+/** Rotazione del team: identificativi dei turni (null = casella vuota). Ogni persona parte `passo` giorni dopo la precedente. */
+export interface Ciclo { sequenza: (string | null)[]; passo: number; inizio: string }
+
+export interface TeamSettings { modello?: { id: string; nome: string }; ciclo?: Ciclo | null; rules?: Partial<TeamRules>; farmacia?: Partial<import("@/lib/farmacia").FarmaciaSettings> }
 
 export interface Team {
   id: string;

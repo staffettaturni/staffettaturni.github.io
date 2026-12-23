@@ -1,27 +1,15 @@
-import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import { createTeam, latestVersions, listTeams } from "@/data/api";
+import { latestVersions, listTeams } from "@/data/api";
 import { Invites } from "@/components/Invites";
 import { useSession } from "@/session";
 import { addDays, dayLong, todayRome } from "@/lib/dates";
 import { timeLabel } from "@/lib/shifts";
-import { Empty, ErrorText, Field, Loading, Sheet, ShiftChip } from "@/components/ui";
-
-const PRESETS = [
-  { value: "hotel_ristoranti", cat: "hotel_ristoranti", label: "Hostess", hint: "Crei tu i ristoranti e i loro servizi; regole su off, mezza giornata e spezzati già impostate" },
-  { value: "ricevimento", cat: "ricevimento", label: "Ricevimento", hint: "Mattina, pomeriggio e notte; un off a settimana e riposo tra i turni" },
-  { value: "ristorazione", cat: "ristorazione", label: "Ristorazione", hint: "Pranzo, cena e spezzato; sala e cucina; un off a settimana" },
-  { value: "farmacia", cat: "farmacia", label: "Farmacia", hint: "Mattina, pomeriggio, orario spezzato, ore di contratto e reperibilità; orari liberi per ognuno" },
-  { value: "7x24", cat: "generico", label: "7 giorni su 7, 24 ore", hint: "Mattina 06-14, Pomeriggio 14-22, Notte 22-06, Reperibilità, Riposo, Ferie" },
-  { value: "negozio", cat: "generico", label: "Negozio", hint: "Apertura, Chiusura, Giornata" },
-  { value: "vuoto", cat: "generico", label: "Da zero", hint: "Crei tu i turni" },
-];
+import { Empty, ErrorText, Loading, ShiftChip } from "@/components/ui";
 
 export default function HomePage() {
-  const qc = useQueryClient();
-  const nav = useNavigate();
   const { profile } = useSession();
   const canCreate = !!(profile?.can_create_teams || profile?.is_superadmin);
   const teams = useQuery({ queryKey: ["teams"], queryFn: listTeams });
@@ -31,16 +19,6 @@ export default function HomePage() {
     queryFn: () => latestVersions(linked.map((t) => t.id)),
     enabled: linked.length > 0,
   });
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const allowed = PRESETS.filter((p) => !profile?.categories || profile.is_superadmin || profile.categories.includes(p.cat));
-  const [preset, setPreset] = useState<string | null>(null);
-  const chosen = preset && allowed.some((p) => p.value === preset) ? preset : allowed[0]?.value ?? "vuoto";
-  const create = useMutation({
-    mutationFn: () => createTeam(name.trim(), chosen),
-    onSuccess: (id) => { qc.invalidateQueries({ queryKey: ["teams"] }); setOpen(false); setName(""); nav(`/team/${id}`); },
-  });
-
   const today = todayRome();
   const upcoming = useMemo(() => {
     const until = addDays(today, 13);
@@ -91,7 +69,7 @@ export default function HomePage() {
       <section>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="h1">Team</h2>
-          {canCreate && <button className="btn btn-primary" onClick={() => setOpen(true)}>Nuovo team</button>}
+          {canCreate && <Link className="btn btn-primary" to="/nuovo">Nuovo team</Link>}
         </div>
         <ErrorText error={teams.error} />
         {(teams.data ?? []).length === 0 ? (
@@ -109,23 +87,6 @@ export default function HomePage() {
           </ul>
         )}
       </section>
-
-      <Sheet open={open} onClose={() => setOpen(false)} title="Nuovo team"
-        footer={<><button className="btn" onClick={() => setOpen(false)}>Annulla</button>
-          <button className="btn btn-primary" disabled={!name.trim() || create.isPending} onClick={() => create.mutate()}>Crea</button></>}>
-        <Field label="Nome del team"><input className="input" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="Es. Service desk, Ristorante Da Mario" autoFocus /></Field>
-        <span className="label">Che tipo di lavoro</span>
-        <div className="space-y-2">
-          {allowed.map((p) => (
-            <label key={p.value} className={`flex cursor-pointer gap-3 rounded-md border px-3 py-2.5 ${chosen === p.value ? "border-ink bg-card" : "border-line"}`}>
-              <input type="radio" name="preset" className="mt-1 accent-[rgb(var(--signal))]" checked={chosen === p.value} onChange={() => setPreset(p.value)} />
-              <span><span className="block text-sm font-medium">{p.label}</span><span className="block text-xs muted">{p.hint}</span></span>
-            </label>
-          ))}
-        </div>
-        <p className="mt-3 text-xs muted">Turni e servizi si cambiano quando vuoi.</p>
-        <ErrorText error={create.error} />
-      </Sheet>
     </div>
     </>
   );

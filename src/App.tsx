@@ -5,6 +5,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Loading } from "./components/ui";
 import { Wordmark } from "./components/Brand";
 import LoginPage from "./pages/LoginPage";
+import NewTeamPage from "@/pages/NewTeamPage";
 import HomePage from "./pages/HomePage";
 import TeamPage from "./pages/TeamPage";
 import PlanEditorPage from "./pages/PlanEditorPage";
@@ -106,6 +107,7 @@ export default function App() {
           <Route path="/" element={<Root />} />
           <Route element={<Shell><Outlet /></Shell>}>
             <Route path="/accedi" element={<SignIn />} />
+            <Route path="/nuovo/:modello?" element={<Private><NewTeamPage /></Private>} />
             <Route path="/team/:teamId" element={<Private><TeamPage /></Private>} />
             <Route path="/team/:teamId/piano/:planId" element={<Private><PlanEditorPage /></Private>} />
             <Route path="/notifiche" element={<Private><NotificationsPage /></Private>} />
