@@ -168,7 +168,7 @@ export async function archiveTeam(id: string) {
 
 export async function listPeople(teamId: string): Promise<Person[]> {
   const rows = check(
-    await supabase.from("people").select("id, team_id, first_name, last_name, user_id, sort_order, deleted_at, contract, excluded_shift_types, weekly_hours")
+    await supabase.from("people").select("id, team_id, first_name, last_name, user_id, sort_order, deleted_at, contract, excluded_shift_types, weekly_hours, is_responsible")
       .eq("team_id", teamId).is("deleted_at", null).order("sort_order").order("first_name"),
   ) as Person[];
   // contatto e disponibilità fissa stanno in una tabella riservata al planner: ai membri non arriva niente
@@ -182,6 +182,7 @@ export async function savePerson(p: Partial<Person> & { team_id: string; first_n
   if (p.contract !== undefined) row.contract = p.contract;
   if (p.excluded_shift_types !== undefined) row.excluded_shift_types = p.excluded_shift_types;
   if (p.weekly_hours !== undefined) row.weekly_hours = p.weekly_hours;
+  if (p.is_responsible !== undefined) row.is_responsible = p.is_responsible;
   let id = p.id;
   if (id) check(await supabase.from("people").update(row).eq("id", id));
   else id = (check(await supabase.from("people").insert({ ...row, team_id: p.team_id }).select("id").single()) as { id: string }).id;

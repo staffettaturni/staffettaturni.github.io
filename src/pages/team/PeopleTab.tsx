@@ -46,6 +46,7 @@ export default function PeopleTab({ team }: { team: Team }) {
               <button className="min-w-0 flex-1 text-left" onClick={() => setEdit(p)}>
                 <span className="block truncate font-medium">{personName(p)}</span>
                 <span className="block truncate text-xs muted">
+                  {p.is_responsible && "Responsabile · "}
                   {p.contract === "full" ? "Full time · " : p.contract === "part" ? "Part time · " : ""}
                   {farm && p.weekly_hours != null && `${String(p.weekly_hours).replace(".", ",")} ore a settimana · `}
                   {(p.excluded_shift_types?.length ?? 0) > 0 && `non fa ${p.excluded_shift_types!.length} ${p.excluded_shift_types!.length === 1 ? "servizio" : "servizi"} · `}
@@ -79,7 +80,11 @@ export default function PeopleTab({ team }: { team: Team }) {
             {([["full", "Full time"], ["part", "Part time"], [null, "Non indicato"]] as const).map(([v, l]) => (
               <button key={l} type="button" onClick={() => setEdit({ ...edit, contract: v })} className={clsx("pick", (edit.contract ?? null) === v && "pick-on")}>{l}</button>
             ))}
-          </div></>}
+          </div>
+          <label className="mb-4 flex cursor-pointer gap-3 rounded-lg border border-line px-3 py-3">
+            <input type="checkbox" className="mt-1" checked={!!edit.is_responsible} onChange={(e) => setEdit({ ...edit, is_responsible: e.target.checked })} />
+            <span><span className="block font-medium">Responsabile</span><span className="block text-sm muted">La proposta gli dà solo turni continuati, mai spezzati. Se serve uno spezzato lo metti tu a mano.</span></span>
+          </label></>}
 
           {(slots.data ?? []).filter((t) => t.counts_as_work && t.start_time).length > 0 && (<>
             <span className="label">{hotel ? "Servizi che può fare" : "Turni che può fare"}</span>

@@ -64,6 +64,7 @@ export interface Person {
   weekly_hours?: number | null;  // ore di contratto a settimana (farmacia)
   excluded_shift_types?: string[];
   availability?: Availability[];
+  is_responsible?: boolean;      // responsabile: nella proposta solo turni continuati
 }
 
 export interface ShiftType {

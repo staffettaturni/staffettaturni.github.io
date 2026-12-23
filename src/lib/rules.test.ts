@@ -199,3 +199,22 @@ describe("ristorazione: un turno per persona, continuato o spezzato", { timeout:
     expect(check(ctx, res.assignments).filter((i) => i.level === "errore")).toEqual([]);
   });
 });
+
+describe("responsabile: solo turni continuati", { timeout: 90_000 }, () => {
+  const RR = rulesFor("ristorazione");
+  const A = slot("Continuato mattina", "sala", "06:15", "14:15", 2), B = slot("Continuato sera", "sala", "15:00", "23:30", 2), SPZ = slot("Spezzato", "sala", "08:00", "11:00", 1, { start_time2: "19:00", end_time2: "23:00" });
+  it("la proposta non gli dà mai lo spezzato, agli altri sì se serve", () => {
+    const ps = people(5, (i) => (i < 2 ? { is_responsible: true } : {}));
+    const ctx = { days: WEEK, people: ps, slots: [A, B, SPZ], requests: [], rules: RR };
+    const res = propose(ctx, []);
+    const mine = res.assignments.filter((a) => a.person_id === "p0" || a.person_id === "p1");
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.some((a) => a.shift_type_id === SPZ.id)).toBe(false);
+  });
+  it("a mano il planner può metterglielo e il controllo non lo segnala come errore", () => {
+    const ps = people(3, (i) => (i === 0 ? { is_responsible: true } : {}));
+    const ctx = { days: WEEK, people: ps, slots: [A, B, SPZ], requests: [], rules: RR };
+    const asg = [{ person_id: "p0", day: WEEK[0], shift_type_id: SPZ.id, service_id: null, extra_turn: false }] as never;
+    expect(check(ctx, asg).filter((i) => i.person_id === "p0" && i.level === "errore")).toEqual([]);
+  });
+});

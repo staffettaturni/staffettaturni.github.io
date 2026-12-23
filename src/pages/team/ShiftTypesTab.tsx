@@ -103,9 +103,10 @@ export default function ShiftTypesTab({ team }: { team: Team }) {
                 <Field label="Fine seconda parte"><input type="time" className="input" value={hhmm(edit.end_time2 ?? null)} onChange={(e) => setEdit({ ...edit, end_time2: e.target.value })} /></Field>
               </div>
             )}
-            <label className="mb-3 flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={edit.counts_as_work ?? true} onChange={(e) => setEdit({ ...edit, counts_as_work: e.target.checked })} />
-              Conta nelle ore lavorate (togli per la reperibilità)
+            <label className="mb-3 flex cursor-pointer gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={edit.counts_as_work ?? true} onChange={(e) => setEdit({ ...edit, counts_as_work: e.target.checked })} />
+              <span><span className="block font-medium">È un turno di lavoro</span>
+                <span className="block muted">Lascia la spunta per i turni veri. Toglila per caselle come Riposo, Ferie, Malattia o reperibilità: restano scritte nel piano ma non contano come ore, non coprono il servizio e il giorno vale come libero.</span></span>
             </label>
             <div className="grid grid-cols-3 gap-3">
               <Field label="Persone minime" hint="Vuoto: nessun minimo">

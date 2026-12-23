@@ -276,6 +276,7 @@ export function findSingles(c: Ctx, assignments: Assignment[]): Single[] {
     for (const s of ix.workSlots) {
       if (!ix.open(d, s) || has.some((h) => h.id === s.id) || p.excluded_shift_types?.includes(s.id)) continue;
       if (!fitsPart(s, part, r) || has.some((h) => overlap(spans(h), spans(s)))) continue;
+      if (p.is_responsible && isSplitDay([...has, s], r)) continue;
       if (r.mezza_giornata && resting(p.id, addDays(d, 1)) && partOf(s, r) !== "mattina") continue;
       if (r.mezza_giornata && resting(p.id, addDays(d, -1)) && partOf(s, r) !== "pomeriggio") continue;
       options.push({ slot: s, split: isSplitDay([...has, s], r), uncovered: (count.get(`${d}|${s.id}`) ?? 0) < ix.need(d, s) });
@@ -400,6 +401,8 @@ function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): P
     if (cur.some((x) => x.id === s.id)) return false;
     if (cur.filter((x) => x.counts_as_work).length >= cap(p) + extraCap) return false;
     if (cur.some((x) => overlap(spans(x), spans(s)))) return false;
+    // il responsabile fa solo turni continuati: l'eventuale spezzato lo mette a mano il planner
+    if (p.is_responsible && isSplitDay([...cur, s], r)) return false;
     return true;
   };
   const cost = (p: Person, d: string, s: ShiftType) => {
@@ -407,7 +410,7 @@ function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): P
     let v = 0;
     v += halfRule(p, d, s) * 60;
     if (r.spezzati && isSplitDay([...cur, s], r) && !isSplitDay(cur, r)) {
-      const others = c.people.filter((x) => x.id !== p.id && x.contract !== "part").map((x) => splitsIn(x.id, d));
+      const others = c.people.filter((x) => x.id !== p.id && x.contract !== "part" && !x.is_responsible).map((x) => splitsIn(x.id, d));
       const lo = others.length ? Math.min(...others) : 0;
       v += 45 + 35 * Math.max(0, splitsIn(p.id, d) - lo);
     }
@@ -495,7 +498,8 @@ function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): P
   const okFor = (p: Person, d: string, sts: ShiftType[]) => {
     const part = ix.personDay.get(`${p.id}|${d}`)!.part;
     return sts.every((x) => !p.excluded_shift_types?.includes(x.id) && fitsPart(x, part, r))
-      && sts.filter((x) => x.counts_as_work).length <= cap(p);
+      && sts.filter((x) => x.counts_as_work).length <= cap(p)
+      && !(p.is_responsible && isSplitDay(sts, r));
   };
   const dayset = new Set(c.days);
   const restMin = (r.riposo_ore ?? 0) * 60;
@@ -568,8 +572,8 @@ function once(c: Ctx, fixed: Assignment[], rand: () => number, noise: number): P
   // 4. spezzati divisi in modo uguale: si scambiano giornate intere tra chi ne ha di più e chi meno
   const fits = (p: Person, d: string, sts: ShiftType[]) =>
     allowed(p, d) !== "nessuna" && sts.every((x) => !p.excluded_shift_types?.includes(x.id) && fitsPart(x, allowed(p, d), r)) &&
-    sts.filter((x) => x.counts_as_work).length <= cap(p) && sts.every((x) => halfRule(p, d, x) === 0);
-  const full = c.people.filter((p) => p.contract !== "part");
+    sts.filter((x) => x.counts_as_work).length <= cap(p) && sts.every((x) => halfRule(p, d, x) === 0) && !(p.is_responsible && isSplitDay(sts, r));
+  const full = c.people.filter((p) => p.contract !== "part" && !p.is_responsible); // i responsabili non fanno spezzati: non entrano nella divisione
   let imbalance = 0;
   if (r.spezzati) for (const w of weeksOf(c.days)) {
     for (let guard = 0; guard < 30; guard++) {
