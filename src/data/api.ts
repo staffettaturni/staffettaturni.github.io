@@ -1,7 +1,7 @@
 // Unico punto di accesso ai dati: i componenti non usano Supabase direttamente.
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./client";
-import type { AppNotification, Assignment, MemberRequest, MemberRequestKind, Person, Plan, PlanRequest, PlanVersion, Service, ShiftType, Snapshot, Team } from "@/types";
+import type { AppNotification, Assignment, MemberRequest, MemberRequestKind, Person, Plan, PlanRequest, PlanVersion, Service, ShiftType, Team } from "@/types";
 
 export type { Session };
 
@@ -423,27 +423,7 @@ export async function latestVersions(teamIds: string[]): Promise<PlanVersion[]> 
   return rows.filter((r) => (seen.has(r.plan_id) ? false : (seen.add(r.plan_id), true)));
 }
 
-// ---------- link e inviti ----------
-
-export interface ShareLink { id: string; plan_id: string; token: string; created_at: string; revoked_at: string | null }
-
-export async function listShareLinks(planId: string): Promise<ShareLink[]> {
-  return check(
-    await supabase.from("share_links").select("id, plan_id, token, created_at, revoked_at").eq("plan_id", planId).order("created_at", { ascending: false }),
-  ) as ShareLink[];
-}
-
-export async function createShareLink(planId: string): Promise<string> {
-  return check(await supabase.rpc("create_share_link", { p_plan: planId })) as string;
-}
-
-export async function revokeShareLink(id: string) {
-  check(await supabase.rpc("revoke_share_link", { p_link: id }));
-}
-
-export async function getSharedPlan(token: string): Promise<Snapshot | null> {
-  return check(await supabase.rpc("get_shared_plan", { p_token: token })) as Snapshot | null;
-}
+// ---------- accessi ----------
 
 export async function listMemberships(teamId: string): Promise<{ id: string; user_id: string | null; role: string; person_id: string | null }[]> {
   return check(

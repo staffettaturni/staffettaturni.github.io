@@ -71,7 +71,7 @@ export function RequestsSheet({ open, onClose, plan, people, slots, venues, requ
   );
 
   return (
-    <Sheet open={open} onClose={onClose} title="Esigenze di questo piano" wide>
+    <Sheet open={open} onClose={onClose} title="Esigenze e richieste di questo piano" wide>
       {!farmacia && <Tabs value={tab} onChange={setTab} items={[{ value: "team", label: "Del team" }, { value: "hotel", label: hotel ? "Dell'hotel" : "Del servizio" }]} />}
       {farmacia && weeks.length > 0 && (
         <div className="mb-5">

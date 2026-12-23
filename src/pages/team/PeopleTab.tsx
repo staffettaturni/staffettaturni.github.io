@@ -1,4 +1,5 @@
 import { useState } from "react";
+import MembersTab from "./MembersTab";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import type { Availability, Person, Team } from "@/types";
@@ -125,7 +126,7 @@ export default function PeopleTab({ team }: { team: Team }) {
             </label>
           </div>
 
-          <Field label="Contatto (facoltativo)" hint="Mail o telefono, solo per te: non compare nei link."><input className="input" value={edit.contact ?? ""} onChange={(e) => setEdit({ ...edit, contact: e.target.value })} /></Field>
+          <Field label="Contatto (facoltativo)" hint="Mail o telefono: lo vedono solo i planner."><input className="input" value={edit.contact ?? ""} onChange={(e) => setEdit({ ...edit, contact: e.target.value })} /></Field>
           <Field label="Posizione nell'elenco"><input type="number" className="input" value={edit.sort_order ?? 0} onChange={(e) => setEdit({ ...edit, sort_order: Number(e.target.value) })} /></Field>
           <ErrorText error={save.error} />
         </>}
@@ -133,6 +134,7 @@ export default function PeopleTab({ team }: { team: Team }) {
       <Confirm open={!!del} onClose={() => setDel(null)} title="Togliere la persona?" confirmLabel="Togli" danger
         text={<>Non comparirà più nei nuovi piani. I piani già pubblicati restano come sono.</>}
         onConfirm={() => del && remove.mutate(del.id)} />
+      <div className="mt-10 border-t border-line pt-6"><MembersTab team={team} /></div>
     </div>
   );
 }

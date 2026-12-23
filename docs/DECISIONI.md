@@ -88,3 +88,9 @@ La proposta mette al primo posto la vita delle persone, ma sempre dopo la copert
 - Pubblicazione, link, calendario (.ics con gli orari della casella) e Storico funzionano anche per la farmacia; lo snapshot porta orari, ore di contratto e impostazioni (migrazione 0014).
 
 **Aggiunte del 22/12 sera (D-25):** esigenze «Disponibilità solo di mattina / di pomeriggio» e «Non disponibile alla reperibilità» (solo farmacia, al posto di «Non disponibile»); nelle Regole la spunta «Gestisci la reperibilità» (se spenta sparisce da tabella, resoconto, scheda e proposta) e «Persone durante la pausa pranzo»; nelle esigenze di ogni piano la spunta **«Settimana di turno»** (kind `di_turno`, migrazione 0016): quella settimana la farmacia è aperta anche domenica e festivi. Fuori dalle settimane di turno domenica e festivi nazionali sono chiusi. Lo snapshot porta `pharmacy.duty_days`.
+
+## D-26 · Snellimento (23/12/2026)
+- Il team ha sei schede per il planner: Piani (con i piani pubblicati sotto), Persone (con gli accessi sotto), Turni (con reparti o ristoranti in una sezione richiudibile), Regole, Richieste, Storico. I vecchi indirizzi `?tab=pubblicati|accessi|servizi` portano alla scheda nuova.
+- Nel piano restano in vista Esigenze e richieste, Proponi, stato delle regole, Pubblica; il resto (seleziona più caselle, ciclo, copia da un altro piano, totali, nome, archivia, copia indirizzo) è in «Strumenti».
+- Link condivisi tolti dal sito (pagina `/s/:token`, creazione e disattivazione): dopo il VAPT funzionavano solo per chi ha già l'accesso, quindi erano un indirizzo come un altro. Restano nel database le funzioni e la tabella, protette: si possono eliminare in una pulizia futura.
+- Ristorazione: un turno al giorno per persona, continuato (un blocco) o spezzato (due blocchi nello stesso turno); il minimo di persone è per turno (alternativa «per fascia oraria» rimandata).

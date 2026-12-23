@@ -139,7 +139,7 @@ function Coverage({ week, people, info, settings }: { week: string[]; people: FP
           </div>
         </div>
       </div>
-      <p className="mt-2 text-xs muted">Rosso: meno persone del minimo ({settings.min_people}; nella pausa pranzo da {settings.min_lunch} a {settings.max_lunch}). Scuro: più persone del massimo in pausa pranzo.</p>
+      <p className="mt-2 text-xs muted">Rosso: meno persone del minimo ({settings.min_people}; nella pausa pranzo {settings.min_lunch === settings.max_lunch ? settings.min_lunch : `da ${settings.min_lunch} a ${settings.max_lunch}`}). Scuro: più persone del massimo in pausa pranzo.</p>
     </div>
   );
 }
@@ -188,7 +188,7 @@ export function FarmaciaDay({ day, people, assignments, types, settings, onPerso
             ))}
           </div>
         </div>
-        <p className="mt-2 text-xs muted">Fascia rosata: pausa pranzo ({settings.lunch_from}–{settings.lunch_to}). In basso le persone presenti ogni mezz'ora: rosso se mancano rispetto al minimo ({settings.min_people}; nella pausa da {settings.min_lunch} a {settings.max_lunch}), scuro se sono più del massimo.</p>
+        <p className="mt-2 text-xs muted">Fascia rosata: pausa pranzo ({settings.lunch_from}–{settings.lunch_to}). In basso le persone presenti ogni mezz'ora: rosso se mancano rispetto al minimo ({settings.min_people}; nella pausa {settings.min_lunch === settings.max_lunch ? settings.min_lunch : `da ${settings.min_lunch} a ${settings.max_lunch}`}), scuro se sono più del massimo.</p>
       </div>
     </div>
   );

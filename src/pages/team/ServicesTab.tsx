@@ -20,7 +20,7 @@ export default function ServicesTab({ team }: { team: Team }) {
   return (
     <div>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <p className="text-sm muted">{hotel ? "I ristoranti dell'hotel. I loro servizi (colazione, pranzo, cena) si creano nella scheda Servizi." : "Facoltativi: locali, reparti o postazioni da coprire (es. Ristorante 1, Sala, Cucina)."}</p>
+        <p className="text-sm muted">{hotel ? "I ristoranti dell'hotel. I loro servizi (colazione, pranzo, cena) si creano nella scheda «Servizi»." : "Facoltativi: locali, reparti o postazioni da coprire (es. Ristorante 1, Sala, Cucina)."}</p>
         <button className="btn btn-primary shrink-0" onClick={() => setEdit({ name: "", sort_order: list.length + 1 })}>Aggiungi</button>
       </div>
       <ErrorText error={services.error} />

@@ -6,7 +6,6 @@ import LoginPage from "./pages/LoginPage";
 import HomePage from "./pages/HomePage";
 import TeamPage from "./pages/TeamPage";
 import PlanEditorPage from "./pages/PlanEditorPage";
-import SharedPage from "./pages/SharedPage";
 import AdminPage from "./pages/AdminPage";
 import { BlockedPage, ChangePasswordPage, MfaSetupPage, MfaVerifyPage } from "./pages/SecurityPages";
 import AccountPage from "./pages/AccountPage";
@@ -102,7 +101,6 @@ export default function App() {
           <Route path="/" element={<Root />} />
           <Route element={<Shell><Outlet /></Shell>}>
             <Route path="/accedi" element={<SignIn />} />
-            <Route path="/s/:token" element={<Private><SharedPage /></Private>} />
             <Route path="/team/:teamId" element={<Private><TeamPage /></Private>} />
             <Route path="/team/:teamId/piano/:planId" element={<Private><PlanEditorPage /></Private>} />
             <Route path="/notifiche" element={<Private><NotificationsPage /></Private>} />

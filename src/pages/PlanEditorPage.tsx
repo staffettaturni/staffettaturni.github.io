@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, MoreHorizontal } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import clsx from "clsx";
 import type { Assignment, Plan } from "@/types";
 import {
-  archivePlan, createShareLink, getPlan, listAssignments, listPeople, listPlans, listRequests, listServices, listShareLinks, listShiftTypes,
-  listMemberRequests, listMemberships, listTeams, listVersions, publishPlan, revokeShareLink, setCells, setFarmaciaCells, updatePlan, type CellWrite,
+  archivePlan, getPlan, listAssignments, listPeople, listPlans, listRequests, listServices, listShiftTypes,
+  listMemberRequests, listMemberships, listTeams, listVersions, publishPlan, setCells, setFarmaciaCells, updatePlan, type CellWrite,
 } from "@/data/api";
 import { buildIndex, check as checkRules, findSingles, fitsPart, rulesFor, splitSpread, weeksOf, type Ctx } from "@/lib/rules";
 import { SinglesSheet } from "./plan/SinglesSheet";
@@ -21,11 +21,11 @@ import { FarmaciaCellSheet, FarmaciaDay, FarmaciaProposeSheet, FarmaciaSummary, 
 import { checkFarmacia, dayInfoMap, farmaciaSettings, infoOf, typeIdsOf, type FCtx } from "@/lib/farmacia";
 import { personName } from "@/lib/people";
 import { Legend } from "@/components/PublishedView";
-import { appUrl, copyText, shareOrCopy } from "@/components/download";
+import { appUrl, copyText } from "@/components/download";
 import { Confirm, Empty, ErrorText, Field, Loading, Sheet, ShiftChip, Tabs } from "@/components/ui";
 import { useSession } from "@/session";
 
-type Panel = null | "cella" | "ciclo" | "copia" | "pubblica" | "link" | "totali" | "altro" | "esigenze" | "proponi" | "controllo" | "singoli";
+type Panel = null | "cella" | "ciclo" | "copia" | "pubblica" | "totali" | "altro" | "esigenze" | "proponi" | "controllo" | "singoli";
 
 export default function PlanEditorPage() {
   const { teamId = "", planId = "" } = useParams();
@@ -172,31 +172,31 @@ export default function PlanEditorPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {!farm && <button className={clsx("btn", selecting && "btn-primary")} onClick={() => { setSelecting(!selecting); setSelected(new Set()); }}>{selecting ? "Fine selezione" : "Seleziona"}</button>}
-          <button className="btn" onClick={() => setPanel("esigenze")}>Esigenze{(requests.data?.length ?? 0) > 0 && <span className="mono text-xs muted"> {requests.data!.length}</span>}</button>
+          <button className="btn" onClick={() => setPanel("esigenze")}>Esigenze e richieste{(requests.data?.length ?? 0) > 0 && <span className="mono text-xs muted"> {requests.data!.length}</span>}</button>
           <button className="btn" onClick={() => setPanel("proponi")}>Proponi</button>
           <button className={clsx("btn", errorsN > 0 && "border-signal text-signal")} onClick={() => setPanel("controllo")}>
             {errorsN > 0 ? `${errorsN} da sistemare` : issues.length > 0 ? `${issues.length} ${issues.length === 1 ? "avviso" : "avvisi"}` : "Regole ok"}
           </button>
           {fillable.length > 0 && <button className="btn border-signal text-signal" onClick={() => setPanel("singoli")}>Turni singoli <span className="mono text-xs">{fillable.length}</span></button>}
           <button className="btn btn-signal" onClick={() => setPanel("pubblica")}>Pubblica</button>
-          <button className="btn btn-ghost w-9 p-0" onClick={() => setPanel("altro")} aria-label="Altro"><MoreHorizontal size={18} /></button>
+          <button className="btn" onClick={() => setPanel("altro")}>Strumenti</button>
         </div>
       </div>
 
       {selecting && (
         <div className="sticky top-12 z-20 mb-3 flex items-center justify-between gap-3 rounded-md border border-ink bg-ink px-3 py-2 text-sm text-paper">
           <span>{selected.size === 0 ? "Tocca le caselle da riempire insieme" : `${selected.size} caselle selezionate`}</span>
+          <span className="flex gap-2"><button className="btn h-8 text-ink" onClick={() => { setSelecting(false); setSelected(new Set()); }}>Fine</button>
           <button className="btn btn-primary h-8" disabled={selected.size === 0} onClick={() => {
             setTarget([...selected].map((k) => { const [person_id, d] = k.split("|"); return { person_id, day: d }; }));
             setPanel("cella");
-          }}>{multi ? "Scegli servizi" : "Scegli turno"}</button>
+          }}>{multi ? "Scegli servizi" : "Scegli turno"}</button></span>
         </div>
       )}
       <ErrorText error={write.error ?? writeFarm.error} />
 
       {visiblePeople.length === 0 ? (
-        <Empty>Prima aggiungi le persone nella scheda <Link className="underline" to={`/team/${teamId}`}>Persone</Link> del team.</Empty>
+        <Empty>Prima aggiungi le persone nella scheda <Link className="underline" to={`/team/${teamId}?tab=persone`}>Persone</Link> del team.</Empty>
       ) : (
         <>
           <Tabs value={view} onChange={setView} items={[{ value: "griglia", label: "Griglia" }, { value: "giorno", label: "Giorno" }]} />
@@ -302,10 +302,10 @@ export default function PlanEditorPage() {
       <CopySheet open={panel === "copia"} onClose={() => setPanel(null)} plan={p} current={list}
         onApply={(cells) => { write.mutate(cells); setPanel(null); }} />
       <TotalsSheet open={panel === "totali"} onClose={() => setPanel(null)} people={visiblePeople} types={st} assignments={list} />
-      <LinksSheet open={panel === "link"} onClose={() => setPanel(null)} plan={p} />
       <PublishSheet open={panel === "pubblica"} onClose={() => setPanel(null)} plan={p} changes={p.current_version ? (changed?.size ?? 0) : list.length}
         onDone={() => { qc.invalidateQueries({ queryKey: ["plan", planId] }); qc.invalidateQueries({ queryKey: ["versions", teamId] }); qc.invalidateQueries({ queryKey: ["versions", teamId, planId] }); qc.invalidateQueries({ queryKey: ["plans", teamId] }); }} />
-      <OtherSheet farmacia={farm} open={panel === "altro"} onClose={() => setPanel(null)} plan={p} onCopy={() => setPanel("copia")} onOpen={(x) => setPanel(x)}
+      <OtherSheet farmacia={farm} teamId={teamId} open={panel === "altro"} onClose={() => setPanel(null)} plan={p} onCopy={() => setPanel("copia")} onOpen={(x) => setPanel(x)}
+        onSelect={() => { setPanel(null); setSelecting(true); setSelected(new Set()); }}
         onSaved={() => { qc.invalidateQueries({ queryKey: ["plan", planId] }); qc.invalidateQueries({ queryKey: ["plans", teamId] }); }}
         onArchived={() => { qc.invalidateQueries({ queryKey: ["plans", teamId] }); nav(`/team/${teamId}`); }} />
     </div>
@@ -480,42 +480,6 @@ function TotalsSheet({ open, onClose, people, types, assignments }: {
   );
 }
 
-function LinksSheet({ open, onClose, plan }: { open: boolean; onClose: () => void; plan: Plan }) {
-  const qc = useQueryClient();
-  const links = useQuery({ queryKey: ["links", plan.id], queryFn: () => listShareLinks(plan.id), enabled: open });
-  const [msg, setMsg] = useState("");
-  const create = useMutation({
-    mutationFn: () => createShareLink(plan.id),
-    onSuccess: async (tok) => {
-      qc.invalidateQueries({ queryKey: ["links", plan.id] });
-      const r = await shareOrCopy(plan.name, appUrl(`/s/${tok}`));
-      setMsg(r === "copied" ? "Link copiato." : "");
-    },
-  });
-  const revoke = useMutation({ mutationFn: (id: string) => revokeShareLink(id), onSuccess: () => qc.invalidateQueries({ queryKey: ["links", plan.id] }) });
-  const active = (links.data ?? []).filter((l) => !l.revoked_at);
-  return (
-    <Sheet open={open} onClose={onClose} title="Link al piano pubblicato">
-      <p className="mb-3 text-sm muted">Il link apre l'ultima versione pubblicata, ma solo a chi ha un account di questo team e ha fatto l'accesso: chi non è registrato non vede niente. Quando ripubblichi, lo stesso link mostra la versione nuova.</p>
-      {!plan.current_version && <p className="mb-3 note border-signal/40">Il piano non è ancora pubblicato: il link si apre solo dopo la prima pubblicazione.</p>}
-      <button className="btn btn-primary w-full" disabled={create.isPending} onClick={() => create.mutate()}>Crea e condividi un link</button>
-      {msg && <p className="mt-2 text-sm">{msg}</p>}
-      <ErrorText error={create.error ?? revoke.error} />
-      {active.length > 0 && (
-        <ul className="mt-4 list">
-          {active.map((l) => (
-            <li key={l.id} className="flex items-center gap-2 px-3 py-2 text-sm">
-              <span className="min-w-0 flex-1 truncate muted">Creato il {new Date(l.created_at).toLocaleDateString("it-IT")}</span>
-              <button className="btn btn-ghost h-8 text-xs" onClick={() => copyText(appUrl(`/s/${l.token}`)).then((ok) => setMsg(ok ? "Link copiato." : appUrl(`/s/${l.token}`)))}>Copia</button>
-              <button className="btn btn-ghost h-8 text-xs" onClick={() => revoke.mutate(l.id)}>Disattiva</button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Sheet>
-  );
-}
-
 function PublishSheet({ open, onClose, plan, changes, onDone }: { open: boolean; onClose: () => void; plan: Plan; changes: number; onDone: () => void }) {
   const [note, setNote] = useState("");
   const { profile } = useSession();
@@ -542,21 +506,24 @@ function PublishSheet({ open, onClose, plan, changes, onDone }: { open: boolean;
   );
 }
 
-function OtherSheet({ farmacia, open, onClose, plan, onCopy, onOpen, onSaved, onArchived }: { farmacia?: boolean; open: boolean; onClose: () => void; plan: Plan; onCopy: () => void; onOpen: (p: "link" | "totali" | "ciclo") => void; onSaved: () => void; onArchived: () => void }) {
+function OtherSheet({ farmacia, teamId, open, onClose, plan, onCopy, onOpen, onSelect, onSaved, onArchived }: { farmacia?: boolean; teamId: string; open: boolean; onClose: () => void; plan: Plan; onCopy: () => void; onOpen: (p: "totali" | "ciclo") => void; onSelect: () => void; onSaved: () => void; onArchived: () => void }) {
   const [name, setName] = useState(plan.name);
   const [ask, setAsk] = useState(false);
+  const [msg, setMsg] = useState("");
   const save = useMutation({ mutationFn: () => updatePlan(plan.id, { name: name.trim() }), onSuccess: () => { onSaved(); onClose(); } });
   const arch = useMutation({ mutationFn: () => archivePlan(plan.id), onSuccess: onArchived });
   return (
-    <Sheet open={open} onClose={onClose} title="Altro">
-      <div className={`mb-5 grid gap-2 ${farmacia ? "grid-cols-1" : "grid-cols-3"}`}>
-        <button className="btn" onClick={() => onOpen("link")}>Link</button>
-        {!farmacia && <button className="btn" onClick={() => onOpen("totali")}>Totali</button>}
-        {!farmacia && <button className="btn" onClick={() => onOpen("ciclo")}>Ciclo</button>}
+    <Sheet open={open} onClose={onClose} title="Strumenti">
+      <div className="mb-5 grid gap-2">
+        {!farmacia && <button className="btn" onClick={onSelect}>Seleziona più caselle insieme</button>}
+        {!farmacia && <button className="btn" onClick={() => onOpen("ciclo")}>Riempi con un ciclo</button>}
+        {!farmacia && <button className="btn" onClick={onCopy}>Copia i turni da un altro piano</button>}
+        {!farmacia && <button className="btn" onClick={() => onOpen("totali")}>Totali del periodo</button>}
+        <button className="btn" onClick={() => copyText(appUrl(`/team/${teamId}`)).then((ok) => setMsg(ok ? "Indirizzo copiato: chi ha l'accesso lo apre, gli altri vedono solo la pagina iniziale." : appUrl(`/team/${teamId}`)))}>Copia l'indirizzo del team</button>
       </div>
+      {msg && <p className="mb-4 text-sm">{msg}</p>}
       <Field label="Nome del piano"><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
       <button className="btn w-full" disabled={!name.trim() || save.isPending} onClick={() => save.mutate()}>Salva il nome</button>
-      {!farmacia && <button className="btn mt-2 w-full" onClick={onCopy}>Copia i turni da un altro piano</button>}
       <button className="btn btn-danger mt-6 w-full" onClick={() => setAsk(true)}>Archivia il piano</button>
       <ErrorText error={save.error ?? arch.error} />
       <Confirm open={ask} onClose={() => setAsk(false)} title="Archiviare il piano?" confirmLabel="Archivia" danger

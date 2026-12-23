@@ -46,12 +46,12 @@ export default function MembersTab({ team }: { team: Team }) {
 
   return (
     <div className="space-y-8">
-      <p className="text-sm muted">Per far vedere i turni a tutti basta il link di sola lettura del piano. Un account serve a chi vuole ritrovare i propri turni nell'app o deve aiutare a pianificare.</p>
       <ErrorText error={members.error ?? setRoleM.error ?? reset.error} />
 
       <section>
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="h2">Account nel team</h2>
+          <div><h2 className="h2">Accessi al team</h2>
+          <p className="text-sm muted">Chi ha un accesso vede i piani pubblicati e può fare richieste; chi è planner può anche pianificare. Chi non ce l'ha compare nei piani ma non vede niente.</p></div>
           <button className="btn" onClick={() => setAddOpen(true)}>Aggiungi un account esistente</button>
         </div>
         <ul className="list">

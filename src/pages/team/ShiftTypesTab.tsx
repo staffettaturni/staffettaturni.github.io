@@ -1,4 +1,5 @@
 import { useState } from "react";
+import ServicesTab from "./ServicesTab";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ShiftType, Team } from "@/types";
 import { listServices, listShiftTypes, removeShiftType, saveShiftType } from "@/data/api";
@@ -130,6 +131,10 @@ export default function ShiftTypesTab({ team }: { team: Team }) {
       </Sheet>
       <Confirm open={!!del} onClose={() => setDel(null)} title={`Togliere il ${word}?`} confirmLabel="Togli" danger
         text="Non si potrà più usare nei piani. Le caselle già assegnate e i piani pubblicati restano." onConfirm={() => del && remove.mutate(del.id)} />
+      <details className="mt-10 border-t border-line pt-4" open={hotel || (venues.data ?? []).length > 1}>
+        <summary className="h2 cursor-pointer select-none">{hotel ? "Ristoranti" : "Reparti"} <span className="text-sm font-normal muted">({(venues.data ?? []).length}{hotel ? "" : ", facoltativi"})</span></summary>
+        <div className="mt-3"><ServicesTab team={team} /></div>
+      </details>
     </div>
   );
 }

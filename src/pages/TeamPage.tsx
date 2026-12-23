@@ -7,8 +7,6 @@ import { ErrorText, Field, Loading, Sheet, Tabs } from "@/components/ui";
 import PlansTab from "./team/PlansTab";
 import PeopleTab from "./team/PeopleTab";
 import ShiftTypesTab from "./team/ShiftTypesTab";
-import ServicesTab from "./team/ServicesTab";
-import MembersTab from "./team/MembersTab";
 import PublishedTab from "./team/PublishedTab";
 import RulesTab from "./team/RulesTab";
 import RequestsTab from "./team/RequestsTab";
@@ -27,8 +25,11 @@ export default function TeamPage() {
   const planner = team?.role === "planner";
   // la scheda aperta sta nell'indirizzo (?tab=…): così i link delle notifiche funzionano anche a pagina già aperta
   const [params, setParams] = useSearchParams();
-  const asked = params.get("tab") as Tab | null;
+  const raw = params.get("tab") as Tab | null;
   const setTab = (t: Tab) => setParams({ tab: t }, { replace: true });
+  // le schede unite: i vecchi indirizzi (?tab=pubblicati, accessi, servizi) portano a quella nuova
+  const OLD: Partial<Record<Tab, Tab>> = { pubblicati: "piani", accessi: "persone", servizi: "turni" };
+  const asked = raw && planner ? (OLD[raw] ?? raw) : raw;
   const current: Tab = asked ?? (planner ? "piani" : "pubblicati");
   const pending = useQuery({ queryKey: ["member-requests", teamId], queryFn: () => listMemberRequests(teamId), enabled: !!team });
   const waiting = planner ? (pending.data ?? []).filter((r) => r.status === "in_attesa").length : 0;
@@ -54,15 +55,10 @@ export default function TeamPage() {
       <Tabs<Tab> value={current} onChange={setTab} items={planner ? [
         { value: "piani", label: "Piani" },
         { value: "persone", label: "Persone" },
-        ...(farm ? [] : [
-          { value: "turni" as Tab, label: hotel ? "Servizi" : "Turni" },
-          { value: "servizi" as Tab, label: hotel ? "Ristoranti" : "Reparti" },
-        ]),
+        ...(farm ? [] : [{ value: "turni" as Tab, label: hotel ? "Servizi" : "Turni" }]),
         { value: "regole", label: "Regole" },
-        { value: "accessi", label: "Account" },
-        { value: "pubblicati", label: "Pubblicati" },
-        { value: "storico", label: "Storico" },
         { value: "richieste", label: waiting > 0 ? `Richieste (${waiting})` : "Richieste" },
+        { value: "storico", label: "Storico" },
       ] : [
         { value: "pubblicati", label: "Piani pubblicati" },
         { value: "storico", label: "Storico" },
@@ -71,9 +67,7 @@ export default function TeamPage() {
       {current === "piani" && <PlansTab team={team} />}
       {current === "persone" && <PeopleTab team={team} />}
       {current === "turni" && <ShiftTypesTab team={team} />}
-      {current === "servizi" && <ServicesTab team={team} />}
       {current === "regole" && <RulesTab team={team} />}
-      {current === "accessi" && <MembersTab team={team} />}
       {current === "pubblicati" && <PublishedTab team={team} />}
       {current === "richieste" && <RequestsTab team={team} />}
       {current === "storico" && <HistoryTab team={team} />}

@@ -6,6 +6,7 @@ import type { Team } from "@/types";
 import { createPlan, listPlans } from "@/data/api";
 import { addDays, dayShort, monthName, monthRange, parseDay, todayRome, weekRange } from "@/lib/dates";
 import { Empty, ErrorText, Field, Loading, Sheet } from "@/components/ui";
+import PublishedTab from "./PublishedTab";
 
 export default function PlansTab({ team }: { team: Team }) {
   const qc = useQueryClient();
@@ -51,6 +52,9 @@ export default function PlansTab({ team }: { team: Team }) {
           ))}
         </ul>
       )}
+      <h2 className="h2 mb-2 mt-8">Piani pubblicati</h2>
+      <p className="mb-3 text-sm muted">Quello che vedono i membri del team: l'ultima versione di ogni piano.</p>
+      <PublishedTab team={team} />
       <Sheet open={open} onClose={() => setOpen(false)} title="Nuovo piano"
         footer={<><button className="btn" onClick={() => setOpen(false)}>Annulla</button><button className="btn btn-primary" disabled={create.isPending} onClick={() => create.mutate()}>Crea</button></>}>
         <div className="mb-3 grid grid-cols-3 gap-1 rounded-md border border-line p-1">
