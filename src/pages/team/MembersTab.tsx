@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Team } from "@/types";
-import { adminCall, listMemberships, listPeople, listProfiles, removeMembership, setMembershipRole } from "@/data/api";
+import { adminCall, inviteAccount, listInvites, listMemberships, listPeople, listProfiles, removeMembership, setMembershipRole, withdrawInvite } from "@/data/api";
 import { useSession } from "@/session";
 import { personName } from "@/lib/people";
+import { dayShort } from "@/lib/dates";
 import { Credentials } from "@/components/Credentials";
 import { Confirm, ErrorText, Field, Loading, Sheet } from "@/components/ui";
 
@@ -12,6 +13,7 @@ export default function MembersTab({ team }: { team: Team }) {
   const { session } = useSession();
   const members = useQuery({ queryKey: ["members", team.id], queryFn: () => listMemberships(team.id) });
   const people = useQuery({ queryKey: ["people", team.id], queryFn: () => listPeople(team.id) });
+  const invites = useQuery({ queryKey: ["invites", team.id], queryFn: () => listInvites(team.id) });
   const ids = (members.data ?? []).map((m) => m.user_id).filter((x): x is string => !!x);
   const profiles = useQuery({ queryKey: ["profiles", ids], queryFn: () => listProfiles(ids), enabled: ids.length > 0 });
   const prof = new Map((profiles.data ?? []).map((p) => [p.user_id, p]));
@@ -31,14 +33,15 @@ export default function MembersTab({ team }: { team: Team }) {
     onSuccess: (r) => { setCreds(r); refresh(); },
   });
   const addExisting = useMutation({
-    mutationFn: () => adminCall("add_existing", { team_id: team.id, email: add.email, role: add.role, person_id: add.person_id || null }),
-    onSuccess: () => { refresh(); setAddOpen(false); setAdd({ email: "", role: "member", person_id: "" }); },
+    mutationFn: () => inviteAccount(team.id, add.email, add.role, add.person_id || null),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["invites", team.id] }); setAddOpen(false); setAdd({ email: "", role: "member", person_id: "" }); },
   });
   const reset = useMutation({
     mutationFn: (u: { user_id: string; email: string }) => adminCall<{ password: string }>("reset_password", { user_id: u.user_id }),
     onSuccess: (r, u) => setCreds({ email: u.email, password: r.password }),
   });
   const setRoleM = useMutation({ mutationFn: ({ id, r }: { id: string; r: string }) => setMembershipRole(id, r), onSuccess: refresh });
+  const withdraw = useMutation({ mutationFn: withdrawInvite, onSettled: () => qc.invalidateQueries({ queryKey: ["invites", team.id] }) });
   const remove = useMutation({ mutationFn: (id: string) => removeMembership(id), onSuccess: () => { refresh(); setDrop(null); } });
 
   if (members.isLoading || people.isLoading) return <Loading />;
@@ -46,13 +49,13 @@ export default function MembersTab({ team }: { team: Team }) {
 
   return (
     <div className="space-y-8">
-      <ErrorText error={members.error ?? setRoleM.error ?? remove.error ?? reset.error} />
+      <ErrorText error={members.error ?? invites.error ?? withdraw.error ?? setRoleM.error ?? remove.error ?? reset.error} />
 
       <section>
         <div className="mb-2 flex items-center justify-between">
           <div><h2 className="h2">Accessi al team</h2>
           <p className="text-sm muted">Chi ha un accesso vede i piani pubblicati e può fare richieste; chi è planner può anche pianificare. Chi non ce l'ha compare nei piani ma non vede niente.</p></div>
-          <button className="btn" onClick={() => { addExisting.reset(); setAddOpen(true); }}>Aggiungi un account esistente</button>
+          <button className="btn" onClick={() => { addExisting.reset(); setAddOpen(true); }}>Invita un account esistente</button>
         </div>
         <ul className="list">
           {(members.data ?? []).map((m) => {
@@ -76,6 +79,23 @@ export default function MembersTab({ team }: { team: Team }) {
         </ul>
         <p className="mt-2 text-xs muted">Chi diventa planner dovrà collegare l'app Authenticator al prossimo accesso.</p>
       </section>
+
+      {(invites.data ?? []).length > 0 && (
+        <section>
+          <h2 className="h2 mb-2">Inviti</h2>
+          <ul className="list">
+            {invites.data!.map((i) => (
+              <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate mono text-sm">{i.email}</span>
+                  <span className="block text-xs muted">{i.declined_at ? "Rifiutato" : `In attesa, vale fino al ${dayShort(i.expires_at.slice(0, 10))}`} · {i.role === "planner" ? "Planner" : "Membro"}{i.person_id && names.has(i.person_id) ? ` · nei piani come ${names.get(i.person_id)}` : ""}</span>
+                </span>
+                {!i.declined_at && <button className="btn btn-ghost h-9 text-sm" disabled={withdraw.isPending} onClick={() => withdraw.mutate(i.id)}>Ritira l'invito</button>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {withoutAccount.length > 0 && (
         <section>
@@ -105,9 +125,9 @@ export default function MembersTab({ team }: { team: Team }) {
         </>}
       </Sheet>
 
-      <Sheet open={addOpen} onClose={() => setAddOpen(false)} title="Aggiungi un account esistente"
+      <Sheet open={addOpen} onClose={() => setAddOpen(false)} title="Invita un account esistente"
         footer={<><button className="btn" onClick={() => setAddOpen(false)}>Annulla</button>
-          <button className="btn btn-primary" disabled={!add.email.includes("@") || addExisting.isPending} onClick={() => addExisting.mutate()}>Aggiungi</button></>}>
+          <button className="btn btn-primary" disabled={!add.email.includes("@") || addExisting.isPending} onClick={() => addExisting.mutate()}>Invita</button></>}>
         <Field label="Mail"><input className="input mono" type="email" autoCapitalize="none" value={add.email} onChange={(e) => setAdd({ ...add, email: e.target.value.trim() })} /></Field>
         <Field label="Ruolo">
           <select className="input" value={add.role} onChange={(e) => setAdd({ ...add, role: e.target.value })}>
@@ -119,6 +139,7 @@ export default function MembersTab({ team }: { team: Team }) {
             <option value="">Nessuna</option>{withoutAccount.map((p) => <option key={p.id} value={p.id}>{personName(p)}</option>)}
           </select>
         </Field>
+        <p className="text-sm muted">Se la mail ha un account, la persona trova l'invito in Staffetta ed entra solo se accetta. Per riservatezza qui non si vede se l'account esiste. Se non ne ha uno, usa «Crea accesso».</p>
         <ErrorText error={addExisting.error} />
       </Sheet>
 

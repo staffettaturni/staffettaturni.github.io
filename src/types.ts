@@ -163,10 +163,15 @@ export interface MemberRequest {
 export interface AppNotification {
   id: string;
   team_id: string | null;
-  kind: "piano" | "richiesta" | "esito";
+  kind: "piano" | "richiesta" | "esito" | "invito";
   title: string;
   body: string;
   link: string | null;
   read_at: string | null;
   created_at: string;
 }
+
+/** Invito visto dal planner: non si sa se la mail ha un account. */
+export interface TeamInvite { id: string; email: string; role: Role; person_id: string | null; created_at: string; expires_at: string; declined_at: string | null }
+/** Invito visto da chi lo riceve. */
+export interface MyInvite { id: string; team_name: string; role: Role; person: string | null; invited_by: string | null; expires_at: string }

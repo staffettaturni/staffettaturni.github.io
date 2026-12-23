@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { createTeam, latestVersions, listTeams } from "@/data/api";
+import { Invites } from "@/components/Invites";
 import { useSession } from "@/session";
 import { addDays, dayLong, todayRome } from "@/lib/dates";
 import { timeLabel } from "@/lib/shifts";
@@ -61,6 +62,8 @@ export default function HomePage() {
   if (teams.isLoading) return <Loading />;
 
   return (
+    <>
+    <Invites />
     <div className="grid gap-8 md:grid-cols-[1fr_1fr]">
       <section>
         <h1 className="h1 mb-3">I miei turni</h1>
@@ -92,7 +95,7 @@ export default function HomePage() {
         </div>
         <ErrorText error={teams.error} />
         {(teams.data ?? []).length === 0 ? (
-          <Empty>{canCreate ? "Nessun team. Creane uno per organizzare i turni." : "Non fai ancora parte di un team: chiedi al tuo planner di aggiungerti."}</Empty>
+          <Empty>{canCreate ? "Nessun team. Creane uno per organizzare i turni." : "Non fai ancora parte di un team: chiedi al tuo planner di invitarti."}</Empty>
         ) : (
           <ul className="list">
             {teams.data!.map((t) => (
@@ -124,5 +127,6 @@ export default function HomePage() {
         <ErrorText error={create.error} />
       </Sheet>
     </div>
+    </>
   );
 }

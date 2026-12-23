@@ -1,7 +1,7 @@
 // Unico punto di accesso ai dati: i componenti non usano Supabase direttamente.
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./client";
-import type { AppNotification, Assignment, MemberRequest, MemberRequestKind, Person, Plan, PlanRequest, PlanVersion, Service, ShiftType, Team } from "@/types";
+import type { AppNotification, Assignment, MemberRequest, MemberRequestKind, Person, Plan, PlanRequest, PlanVersion, Service, ShiftType, Team, MyInvite, TeamInvite } from "@/types";
 
 export type { Session };
 
@@ -453,4 +453,24 @@ export async function removeMembership(id: string) {
 export async function listProfiles(userIds: string[]): Promise<{ user_id: string; email: string; display_name: string }[]> {
   if (userIds.length === 0) return [];
   return check(await supabase.from("profiles").select("user_id, email, display_name").in("user_id", userIds)) as { user_id: string; email: string; display_name: string }[];
+}
+
+// ---------- inviti ----------
+export async function inviteAccount(teamId: string, email: string, role: string, personId: string | null) {
+  check(await supabase.rpc("invite_account", { p_team: teamId, p_email: email, p_role: role, p_person: personId }));
+}
+/** Inviti in attesa di risposta e rifiutati, non ancora scaduti. */
+export async function listInvites(teamId: string): Promise<TeamInvite[]> {
+  return check(await supabase.from("invites").select("id, email, role, person_id, created_at, expires_at, declined_at")
+    .eq("team_id", teamId).not("email", "is", null).is("used_at", null).is("revoked_at", null)
+    .gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false })) as TeamInvite[];
+}
+export async function withdrawInvite(id: string) {
+  check(await supabase.rpc("withdraw_invite", { p_id: id }));
+}
+export async function myInvites(): Promise<MyInvite[]> {
+  return check(await supabase.rpc("my_invites")) as MyInvite[];
+}
+export async function answerInvite(id: string, accept: boolean): Promise<string | null> {
+  return check(await supabase.rpc("answer_invite", { p_id: id, p_accept: accept })) as string | null;
 }

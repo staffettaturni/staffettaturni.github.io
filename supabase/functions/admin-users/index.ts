@@ -305,15 +305,6 @@ Deno.serve(async (req) => {
         await setMembership(body.team_id, acc.user_id, "member", person.id, me.id);
         return reply(acc);
       }
-      case "add_existing": {
-        if (!sa && !(await plannerOf(me.id, body.team_id))) throw new Fail("Non sei planner di questo team", 403);
-        const { data: p } = await admin.from("profiles").select("user_id").eq("email", cleanEmail(body.email)).maybeSingle();
-        if (!p) throw new Fail("Nessun account con questa mail");
-        const { data: m } = await admin.from("team_memberships").select("id").eq("team_id", body.team_id).eq("user_id", p.user_id).is("deleted_at", null).maybeSingle();
-        if (m) throw new Fail("È già nel team");
-        await setMembership(body.team_id, p.user_id, body.role === "planner" ? "planner" : "member", body.person_id ?? null, me.id);
-        return reply({ ok: true });
-      }
       default:
         throw new Fail("Azione sconosciuta");
     }

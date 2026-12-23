@@ -102,4 +102,4 @@ La proposta mette al primo posto la vita delle persone, ma sempre dopo la copert
 - `.env.development` tolto: puntava al database vero. In sviluppo il sito usa lo stack locale.
 - Rosso e grigio appena più scuri, e testo scuro sul rosso nel tema scuro, per arrivare al contrasto WCAG AA.
 - La CI usa gli stessi programmi di Supabase a versione fissa, senza Docker. Le action sono fissate al commit. Si pubblica solo se passa tutto.
-- Resta da decidere: «Aggiungi un account esistente» aggiunge al team senza chiedere il consenso alla persona, e fa capire se una mail ha un account.
+- «Aggiungi un account esistente» è diventato un invito da accettare (deciso da Filippo il 23/12, migrazione 0021). L'invito vale 14 giorni, si vede nella pagina iniziale e nelle notifiche. Il planner legge la stessa risposta che l'account esista o no. L'amministratore può ancora assegnare i team direttamente da Utenti.

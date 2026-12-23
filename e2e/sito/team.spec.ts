@@ -77,7 +77,7 @@ test("persone: aggiungi, scheda completa, «Sono io», togli", async ({ page }) 
   await expect(page.getByRole("button", { name: /^Dino/ })).toHaveCount(0);
 });
 
-test("accessi: crea, password provvisoria, ruolo, togli e ricrea; aggiungi un account esistente", async ({ page }) => {
+test("accessi: crea, password provvisoria, ruolo, togli e ricrea; invita un account esistente", async ({ page }) => {
   const [u, altro] = await Promise.all([creaUtente({ planner: true }), creaUtente({ nome: "Gino Altrove" })]);
   const t = await creaTeam(u), email = `a-${sigla()}@prova.invalid`;
   await apri(page, u, `/team/${t.id}?tab=persone`);
@@ -112,12 +112,13 @@ test("accessi: crea, password provvisoria, ruolo, togli e ricrea; aggiungi un ac
   await expect(f.getByRole("alert")).toHaveText("Questa mail ha già un account");
   await f.getByRole("button", { name: "Annulla" }).click();
 
-  await page.getByRole("button", { name: "Aggiungi un account esistente" }).click();
-  const g = finestra(page, "Aggiungi un account esistente");
+  await page.getByRole("button", { name: "Invita un account esistente" }).click();
+  const g = finestra(page, "Invita un account esistente");
   await g.getByLabel("Mail").fill(altro.email);
   await g.getByLabel(/È questa persona/).selectOption({ label: "Bruno" });
-  await g.getByRole("button", { name: "Aggiungi" }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: altro.email })).toContainText("nei piani come Bruno");
+  await g.getByRole("button", { name: "Invita" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: altro.email })).toContainText("In attesa");
+  expect(await sql("select 1 from public.team_memberships where team_id = $1 and user_id = $2", [t.id, altro.id])).toHaveLength(0);
 });
 
 test("turni: nuovo, spezzato, senza orario, chiusure, modifica, togli", async ({ page }) => {

@@ -46,10 +46,13 @@ test.describe("funzione admin-users: chi può fare cosa", () => {
     for (const u of [m, b, sa]) expect((await funzione(a, { action: "reset_password", user_id: u.id })).status).toBe(403);
   });
 
-  test("un account aggiunto con «Aggiungi un account esistente» non diventa prendibile dal planner", async () => {
+  test("un account entrato con un invito non diventa prendibile dal planner", async () => {
     const a = await creaUtente({ planner: true }), libero = await creaUtente({ nome: "Senza Team" });
     const t = await creaTeam(a);
-    expect((await funzione(a, { action: "add_existing", team_id: t.id, email: libero.email, role: "member" })).status).toBe(200);
+    expect((await funzione(a, { action: "add_existing", team_id: t.id, email: libero.email, role: "member" })).status).toBe(400); // tolta: aggiungeva senza consenso
+    await a.api.rpc("invite_account", { p_team: t.id, p_email: libero.email });
+    const { data } = await libero.api.rpc("my_invites");
+    expect((await libero.api.rpc("answer_invite", { p_id: data![0].id, p_accept: true })).error).toBeNull();
     expect((await funzione(a, { action: "reset_password", user_id: libero.id })).status).toBe(403);
   });
 });
