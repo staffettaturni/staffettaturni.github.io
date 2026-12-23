@@ -16,7 +16,7 @@ const BASE_ONE: TeamRules = { ...GENERIC_RULES, off_settimanale: true, riposo_or
 export const RULES_BY_CATEGORY: Record<string, TeamRules> = {
   hotel_ristoranti: HOTEL_RULES,
   ricevimento: BASE_ONE,
-  ristorazione: { ...BASE_ONE, spezzati: true, riposo_ore: 10, servizi_full: 2, completa_full_time: true }, // un full time fa due servizi al giorno (pranzo e cena, o colazione e cena)
+  ristorazione: { ...BASE_ONE, spezzati: true, riposo_ore: 10 }, // un turno per persona al giorno: continuato (un blocco) o spezzato (due blocchi nello stesso turno)
   farmacia: BASE_ONE,
   generico: GENERIC_RULES,
 };
@@ -24,7 +24,7 @@ export const RULES_BY_CATEGORY: Record<string, TeamRules> = {
 export const RULE_FIELDS: Record<string, { rules: ("copertura" | "off_settimanale" | "mezza_giornata" | "spezzati" | "completa_full_time")[]; params: ("cambio_mattina" | "pausa_spezzato" | "servizi_full" | "servizi_part")[] }> = {
   hotel_ristoranti: { rules: ["copertura", "off_settimanale", "mezza_giornata", "spezzati"], params: ["cambio_mattina", "pausa_spezzato", "servizi_full", "servizi_part"] },
   ricevimento: { rules: ["copertura", "off_settimanale"], params: [] },
-  ristorazione: { rules: ["copertura", "off_settimanale", "spezzati", "completa_full_time"], params: ["pausa_spezzato", "servizi_full", "servizi_part"] },
+  ristorazione: { rules: ["copertura", "off_settimanale", "spezzati"], params: ["pausa_spezzato"] },
   farmacia: { rules: [], params: [] },
   generico: { rules: ["copertura"], params: [] },
 };
