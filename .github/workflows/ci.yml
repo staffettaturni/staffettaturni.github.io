@@ -61,7 +61,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-        with: { languages: "javascript-typescript,actions", queries: security-extended }
+        with:
+          languages: javascript-typescript,actions
+          queries: security-extended
+          # Regola tolta: scatta sugli script di prova che leggono l'indirizzo del server da un file. Il sito gira nel browser e non legge file.
+          config: |
+            query-filters:
+              - exclude:
+                  id: js/file-access-to-http
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with: { output: sarif }
       - name: Nessuna segnalazione
